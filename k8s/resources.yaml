@@ -1,0 +1,788 @@
+apiVersion: v1
+kind: List
+items:
+  - apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      name: postgres-data
+    spec:
+      accessModes:
+        - ReadWriteOnce
+      resources:
+        requests:
+          storage: 2Gi
+  - apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      name: kafka-data
+    spec:
+      accessModes:
+        - ReadWriteOnce
+      resources:
+        requests:
+          storage: 2Gi
+  - apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      name: clickhouse-data
+    spec:
+      accessModes:
+        - ReadWriteOnce
+      resources:
+        requests:
+          storage: 2Gi
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: postgres
+    spec:
+      selector:
+        app: postgres
+      ports:
+        - port: 5432
+          targetPort: 5432
+          name: main
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: postgres
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: postgres
+      template:
+        metadata:
+          labels:
+            app: postgres
+        spec:
+          enableServiceLinks: false
+          containers:
+            - name: postgres
+              image: postgres:16-alpine
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: POSTGRES_PASSWORD
+                  value: demo-bootstrap
+                - name: PGDATA
+                  value: "/var/lib/postgresql/data/pgdata"
+              ports:
+                - containerPort: 5432
+              volumeMounts:
+                - name: postgres-data
+                  mountPath: "/var/lib/postgresql/data"
+                - name: pg-init
+                  mountPath: "/docker-entrypoint-initdb.d/10-init.sql"
+                  subPath: init.sql
+              readinessProbe:
+                tcpSocket:
+                  port: 5432
+                periodSeconds: 5
+          volumes:
+            - name: postgres-data
+              persistentVolumeClaim:
+                claimName: postgres-data
+            - name: pg-init
+              configMap:
+                name: pg-init
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: kafka
+    spec:
+      selector:
+        app: kafka
+      ports:
+        - port: 9092
+          targetPort: 9092
+          name: main
+        - name: controller
+          port: 9093
+          targetPort: 9093
+      publishNotReadyAddresses: true
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: kafka
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: kafka
+      template:
+        metadata:
+          labels:
+            app: kafka
+        spec:
+          enableServiceLinks: false
+          securityContext:
+            fsGroup: 1000
+          containers:
+            - name: kafka
+              image: apache/kafka:3.9.1
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: KAFKA_NODE_ID
+                  value: "1"
+                - name: KAFKA_PROCESS_ROLES
+                  value: broker,controller
+                - name: KAFKA_LISTENERS
+                  value: PLAINTEXT://:9092,CONTROLLER://:9093
+                - name: KAFKA_ADVERTISED_LISTENERS
+                  value: PLAINTEXT://kafka:9092
+                - name: KAFKA_CONTROLLER_LISTENER_NAMES
+                  value: CONTROLLER
+                - name: KAFKA_CONTROLLER_QUORUM_VOTERS
+                  value: 1@kafka:9093
+                - name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
+                  value: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+                - name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR
+                  value: "1"
+                - name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR
+                  value: "1"
+                - name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR
+                  value: "1"
+                - name: KAFKA_LOG_DIRS
+                  value: "/var/lib/kafka/data/logs"
+                - name: KAFKA_HEAP_OPTS
+                  value: "-Xms192m -Xmx384m"
+              ports:
+                - containerPort: 9092
+              volumeMounts:
+                - name: kafka-data
+                  mountPath: "/var/lib/kafka/data"
+              readinessProbe:
+                tcpSocket:
+                  port: 9092
+                periodSeconds: 5
+          volumes:
+            - name: kafka-data
+              persistentVolumeClaim:
+                claimName: kafka-data
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: clickhouse
+    spec:
+      selector:
+        app: clickhouse
+      ports:
+        - port: 8123
+          targetPort: 8123
+          name: main
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: clickhouse
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: clickhouse
+      template:
+        metadata:
+          labels:
+            app: clickhouse
+        spec:
+          enableServiceLinks: false
+          containers:
+            - name: clickhouse
+              image: clickhouse/clickhouse-server:25.8
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: CLICKHOUSE_USER
+                  value: river
+                - name: CLICKHOUSE_PASSWORD
+                  value: demo-clickhouse
+                - name: CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT
+                  value: "1"
+              ports:
+                - containerPort: 8123
+              volumeMounts:
+                - name: clickhouse-data
+                  mountPath: "/var/lib/clickhouse"
+                - name: ch-init
+                  mountPath: "/docker-entrypoint-initdb.d/10-init.sql"
+                  subPath: clickhouse.sql
+              readinessProbe:
+                tcpSocket:
+                  port: 8123
+                periodSeconds: 5
+          volumes:
+            - name: clickhouse-data
+              persistentVolumeClaim:
+                claimName: clickhouse-data
+            - name: ch-init
+              configMap:
+                name: ch-init
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: mailpit
+    spec:
+      selector:
+        app: mailpit
+      ports:
+        - port: 1025
+          targetPort: 1025
+          name: smtp
+        - port: 8025
+          targetPort: 8025
+          name: ui
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: mailpit
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: mailpit
+      template:
+        metadata:
+          labels:
+            app: mailpit
+        spec:
+          enableServiceLinks: false
+          containers:
+            - name: mailpit
+              image: axllent/mailpit:v1.34.1
+              imagePullPolicy: IfNotPresent
+              ports:
+                - containerPort: 1025
+                - containerPort: 8025
+              readinessProbe:
+                tcpSocket:
+                  port: 8025
+                periodSeconds: 5
+          volumes: []
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: keycloak
+    spec:
+      selector:
+        app: keycloak
+      ports:
+        - port: 8080
+          targetPort: 8080
+          name: main
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: keycloak
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: keycloak
+      template:
+        metadata:
+          labels:
+            app: keycloak
+        spec:
+          enableServiceLinks: false
+          containers:
+            - name: keycloak
+              image: quay.io/keycloak/keycloak:26.2.4
+              args:
+                - start-dev
+                - "--import-realm"
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: KC_DB
+                  value: postgres
+                - name: KC_DB_URL
+                  value: jdbc:postgresql://postgres:5432/identity
+                - name: KC_DB_USERNAME
+                  value: identity
+                - name: KC_DB_PASSWORD
+                  value: demo-identity
+                - name: KC_HOSTNAME
+                  value: http://localhost:8180
+              ports:
+                - containerPort: 8080
+              volumeMounts:
+                - name: river-realm
+                  mountPath: "/opt/keycloak/data/import/realm.json"
+                  subPath: realm.json
+              readinessProbe:
+                tcpSocket:
+                  port: 8080
+                periodSeconds: 5
+          volumes:
+            - name: river-realm
+              configMap:
+                name: river-realm
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: users
+    spec:
+      selector:
+        app: users
+      ports:
+        - port: 8080
+          targetPort: 8080
+          name: main
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: users
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: users
+      template:
+        metadata:
+          labels:
+            app: users
+        spec:
+          enableServiceLinks: false
+          containers:
+            - name: users
+              image: riverbank-api:local
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: SERVICE
+                  value: users
+                - name: JAVA_TOOL_OPTIONS
+                  value: "-Xms40m -Xmx192m"
+              ports:
+                - containerPort: 8080
+              volumeMounts: []
+              readinessProbe:
+                httpGet:
+                  path: "/health"
+                  port: 8080
+                periodSeconds: 5
+          volumes: []
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: accounts
+    spec:
+      selector:
+        app: accounts
+      ports:
+        - port: 8080
+          targetPort: 8080
+          name: main
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: accounts
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: accounts
+      template:
+        metadata:
+          labels:
+            app: accounts
+        spec:
+          enableServiceLinks: false
+          containers:
+            - name: accounts
+              image: riverbank-api:local
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: SERVICE
+                  value: accounts
+                - name: JAVA_TOOL_OPTIONS
+                  value: "-Xms40m -Xmx192m"
+              ports:
+                - containerPort: 8080
+              volumeMounts: []
+              readinessProbe:
+                httpGet:
+                  path: "/health"
+                  port: 8080
+                periodSeconds: 5
+          volumes: []
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: payments
+    spec:
+      selector:
+        app: payments
+      ports:
+        - port: 8080
+          targetPort: 8080
+          name: main
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: payments
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: payments
+      template:
+        metadata:
+          labels:
+            app: payments
+        spec:
+          enableServiceLinks: false
+          containers:
+            - name: payments
+              image: riverbank-api:local
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: SERVICE
+                  value: payments
+                - name: JAVA_TOOL_OPTIONS
+                  value: "-Xms40m -Xmx192m"
+              ports:
+                - containerPort: 8080
+              volumeMounts: []
+              readinessProbe:
+                httpGet:
+                  path: "/health"
+                  port: 8080
+                periodSeconds: 5
+          volumes: []
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: cards
+    spec:
+      selector:
+        app: cards
+      ports:
+        - port: 8080
+          targetPort: 8080
+          name: main
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: cards
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: cards
+      template:
+        metadata:
+          labels:
+            app: cards
+        spec:
+          enableServiceLinks: false
+          containers:
+            - name: cards
+              image: riverbank-api:local
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: SERVICE
+                  value: cards
+                - name: JAVA_TOOL_OPTIONS
+                  value: "-Xms40m -Xmx192m"
+              ports:
+                - containerPort: 8080
+              volumeMounts: []
+              readinessProbe:
+                httpGet:
+                  path: "/health"
+                  port: 8080
+                periodSeconds: 5
+          volumes: []
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: loans
+    spec:
+      selector:
+        app: loans
+      ports:
+        - port: 8080
+          targetPort: 8080
+          name: main
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: loans
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: loans
+      template:
+        metadata:
+          labels:
+            app: loans
+        spec:
+          enableServiceLinks: false
+          containers:
+            - name: loans
+              image: riverbank-api:local
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: SERVICE
+                  value: loans
+                - name: JAVA_TOOL_OPTIONS
+                  value: "-Xms40m -Xmx192m"
+              ports:
+                - containerPort: 8080
+              volumeMounts: []
+              readinessProbe:
+                httpGet:
+                  path: "/health"
+                  port: 8080
+                periodSeconds: 5
+          volumes: []
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: deposits
+    spec:
+      selector:
+        app: deposits
+      ports:
+        - port: 8080
+          targetPort: 8080
+          name: main
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: deposits
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: deposits
+      template:
+        metadata:
+          labels:
+            app: deposits
+        spec:
+          enableServiceLinks: false
+          containers:
+            - name: deposits
+              image: riverbank-api:local
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: SERVICE
+                  value: deposits
+                - name: JAVA_TOOL_OPTIONS
+                  value: "-Xms40m -Xmx192m"
+              ports:
+                - containerPort: 8080
+              volumeMounts: []
+              readinessProbe:
+                httpGet:
+                  path: "/health"
+                  port: 8080
+                periodSeconds: 5
+          volumes: []
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: notifications
+    spec:
+      selector:
+        app: notifications
+      ports:
+        - port: 8080
+          targetPort: 8080
+          name: main
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: notifications
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: notifications
+      template:
+        metadata:
+          labels:
+            app: notifications
+        spec:
+          enableServiceLinks: false
+          containers:
+            - name: notifications
+              image: riverbank-api:local
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: SERVICE
+                  value: notifications
+                - name: JAVA_TOOL_OPTIONS
+                  value: "-Xms40m -Xmx192m"
+              ports:
+                - containerPort: 8080
+              volumeMounts: []
+              readinessProbe:
+                httpGet:
+                  path: "/health"
+                  port: 8080
+                periodSeconds: 5
+          volumes: []
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: analytics
+    spec:
+      selector:
+        app: analytics
+      ports:
+        - port: 8080
+          targetPort: 8080
+          name: main
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: analytics
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: analytics
+      template:
+        metadata:
+          labels:
+            app: analytics
+        spec:
+          enableServiceLinks: false
+          containers:
+            - name: analytics
+              image: riverbank-api:local
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: SERVICE
+                  value: analytics
+                - name: JAVA_TOOL_OPTIONS
+                  value: "-Xms40m -Xmx192m"
+              ports:
+                - containerPort: 8080
+              volumeMounts: []
+              readinessProbe:
+                httpGet:
+                  path: "/health"
+                  port: 8080
+                periodSeconds: 5
+          volumes: []
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: auth
+    spec:
+      selector:
+        app: auth
+      ports:
+        - port: 8080
+          targetPort: 8080
+          name: main
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: auth
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: auth
+      template:
+        metadata:
+          labels:
+            app: auth
+        spec:
+          enableServiceLinks: false
+          containers:
+            - name: auth
+              image: riverbank-api:local
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: SERVICE
+                  value: auth
+                - name: KEYCLOAK_URL
+                  value: http://keycloak:8080
+                - name: KEYCLOAK_CLIENT_SECRET
+                  value: river-auth-secret
+                - name: JAVA_TOOL_OPTIONS
+                  value: "-Xms40m -Xmx192m"
+              ports:
+                - containerPort: 8080
+              volumeMounts: []
+              readinessProbe:
+                httpGet:
+                  path: "/health"
+                  port: 8080
+                periodSeconds: 5
+          volumes: []
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: api-gateway
+    spec:
+      selector:
+        app: api-gateway
+      ports:
+        - port: 8080
+          targetPort: 8080
+          name: main
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: api-gateway
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: api-gateway
+      template:
+        metadata:
+          labels:
+            app: api-gateway
+        spec:
+          enableServiceLinks: false
+          containers:
+            - name: api-gateway
+              image: riverbank-gateway:local
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: JAVA_TOOL_OPTIONS
+                  value: "-Xms40m -Xmx192m"
+              ports:
+                - containerPort: 8080
+              volumeMounts: []
+              readinessProbe:
+                httpGet:
+                  path: /health
+                  port: 8080
+                periodSeconds: 5
+          volumes: []

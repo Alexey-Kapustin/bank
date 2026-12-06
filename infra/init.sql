@@ -1,0 +1,40 @@
+CREATE USER users PASSWORD 'demo-users';
+CREATE DATABASE users OWNER users;
+REVOKE CONNECT ON DATABASE users FROM PUBLIC;
+GRANT CONNECT ON DATABASE users TO users;
+
+CREATE USER accounts PASSWORD 'demo-accounts';
+CREATE DATABASE accounts OWNER accounts;
+REVOKE CONNECT ON DATABASE accounts FROM PUBLIC;
+GRANT CONNECT ON DATABASE accounts TO accounts;
+
+CREATE USER payments PASSWORD 'demo-payments';
+CREATE DATABASE payments OWNER payments;
+REVOKE CONNECT ON DATABASE payments FROM PUBLIC;
+GRANT CONNECT ON DATABASE payments TO payments;
+
+CREATE USER cards PASSWORD 'demo-cards';
+CREATE DATABASE cards OWNER cards;
+REVOKE CONNECT ON DATABASE cards FROM PUBLIC;
+GRANT CONNECT ON DATABASE cards TO cards;
+
+CREATE USER loans PASSWORD 'demo-loans';
+CREATE DATABASE loans OWNER loans;
+REVOKE CONNECT ON DATABASE loans FROM PUBLIC;
+GRANT CONNECT ON DATABASE loans TO loans;
+
+CREATE USER deposits PASSWORD 'demo-deposits';
+CREATE DATABASE deposits OWNER deposits;
+REVOKE CONNECT ON DATABASE deposits FROM PUBLIC;
+GRANT CONNECT ON DATABASE deposits TO deposits;
+
+CREATE USER notifications PASSWORD 'demo-notifications';
+CREATE DATABASE notifications OWNER notifications;
+REVOKE CONNECT ON DATABASE notifications FROM PUBLIC;
+GRANT CONNECT ON DATABASE notifications TO notifications;
+
+
+CREATE USER identity PASSWORD 'demo-identity';
+CREATE DATABASE identity OWNER identity;
+REVOKE CONNECT ON DATABASE identity FROM PUBLIC;
+GRANT CONNECT ON DATABASE identity TO identity;

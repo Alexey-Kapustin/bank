@@ -1,0 +1,51 @@
+spring:
+  application:
+    name: api-gateway
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${ISSUER:http://localhost:8180/realms/river}
+          jwk-set-uri: ${JWKS:http://keycloak:8080/realms/river/protocol/openid-connect/certs}
+          audiences: river-api
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: auth
+              uri: ${AUTH_URL:http://auth:8080}
+              predicates:
+                - Path=/api/auth,/api/auth/**
+            - id: users
+              uri: ${USERS_URL:http://users:8080}
+              predicates:
+                - Path=/api/users,/api/users/**
+            - id: accounts
+              uri: ${ACCOUNTS_URL:http://accounts:8080}
+              predicates:
+                - Path=/api/accounts,/api/accounts/**
+            - id: payments
+              uri: ${PAYMENTS_URL:http://payments:8080}
+              predicates:
+                - Path=/api/payments,/api/payments/**
+            - id: cards
+              uri: ${CARDS_URL:http://cards:8080}
+              predicates:
+                - Path=/api/cards,/api/cards/**
+            - id: loans
+              uri: ${LOANS_URL:http://loans:8080}
+              predicates:
+                - Path=/api/loans,/api/loans/**
+            - id: deposits
+              uri: ${DEPOSITS_URL:http://deposits:8080}
+              predicates:
+                - Path=/api/deposits,/api/deposits/**
+            - id: notifications
+              uri: ${NOTIFICATIONS_URL:http://notifications:8080}
+              predicates:
+                - Path=/api/notifications,/api/notifications/**
+            - id: analytics
+              uri: ${ANALYTICS_URL:http://analytics:8080}
+              predicates:
+                - Path=/api/analytics,/api/analytics/**

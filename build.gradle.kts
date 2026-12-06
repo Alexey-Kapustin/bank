@@ -1,0 +1,39 @@
+plugins { base }
+
+subprojects {
+    apply(plugin = "java")
+    group = "dev.riverbank"
+    version = "1.0.0"
+
+    repositories { mavenCentral() }
+    extensions.configure<JavaPluginExtension> {
+        toolchain.languageVersion.set(JavaLanguageVersion.of(21))
+    }
+    tasks.withType<JavaCompile>().configureEach {
+        options.encoding = "UTF-8"
+        options.compilerArgs.add("-parameters")
+    }
+    tasks.withType<Test>().configureEach { useJUnitPlatform() }
+}
+
+val mapstructVersion = "1.6.3"
+
+val bankingServices = listOf("users", "accounts", "payments", "cards", "loans", "deposits", "notifications", "analytics", "auth")
+configure(bankingServices.map { project(":$it") }) {
+    apply(plugin = "application")
+    extensions.configure<JavaApplication> {
+        val service = project.name
+        mainClass.set("dev.riverbank.$service.${service.replaceFirstChar { it.uppercase() }}Application")
+    }
+    dependencies {
+        "implementation"(project(":common"))
+        "implementation"(project(":platform"))
+        "compileOnly"("org.projectlombok:lombok")
+        "annotationProcessor"("org.projectlombok:lombok:1.18.30")
+        "implementation"("org.mapstruct:mapstruct:$mapstructVersion")
+        "annotationProcessor"("org.mapstruct:mapstruct-processor:$mapstructVersion")
+        "annotationProcessor"("org.projectlombok:lombok-mapstruct-binding:0.2.0")
+        "testImplementation"("org.springframework.boot:spring-boot-starter-test")
+        "testRuntimeOnly"("org.junit.platform:junit-platform-launcher")
+    }
+}

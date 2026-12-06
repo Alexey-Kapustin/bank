@@ -1,0 +1,81 @@
+package dev.riverbank.loans.entity;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.Objects;
+import java.util.UUID;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import lombok.ToString;
+import org.hibernate.proxy.HibernateProxy;
+
+@Entity
+@Table(name = "contracts")
+@Getter
+@Setter
+@NoArgsConstructor
+@ToString
+public class LoanContract {
+    @Id
+    @Column(name = "id", nullable = false)
+    private UUID id;
+
+    @Column(name = "owner_id", nullable = false)
+    private String ownerId;
+
+    @Column(name = "account", nullable = false)
+    private UUID account;
+
+    @Column(name = "principal", nullable = false)
+    private long principal;
+
+    @Column(name = "interest", nullable = false)
+    private long interest;
+
+    @Column(name = "due_on", nullable = false)
+    private LocalDate dueOn;
+
+    @Column(name = "status", nullable = false)
+    private String status;
+
+    @Column(name = "last_error")
+    private String lastError;
+
+    @Column(name = "created_at", insertable = false, updatable = false)
+    private OffsetDateTime createdAt;
+
+    public LoanContract(UUID id, String ownerId, UUID account, long principal, long interest,
+                        LocalDate dueOn, String status) {
+        this.id = id;
+        this.ownerId = ownerId;
+        this.account = account;
+        this.principal = principal;
+        this.interest = interest;
+        this.dueOn = dueOn;
+        this.status = status;
+    }
+
+    @Override
+    public final boolean equals(Object other) {
+        if (this == other) return true;
+        if (other == null) return false;
+        Class<?> otherClass = other instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass() : other.getClass();
+        Class<?> thisClass = this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass() : getClass();
+        if (thisClass != otherClass) return false;
+        return id != null && Objects.equals(id, ((LoanContract) other).getId());
+    }
+
+    @Override
+    public final int hashCode() {
+        return this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass().hashCode()
+                : getClass().hashCode();
+    }
+}

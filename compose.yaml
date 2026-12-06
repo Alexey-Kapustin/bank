@@ -1,0 +1,212 @@
+name: riverbank
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: demo-bootstrap
+      PGDATA: "/var/lib/postgresql/data/pgdata"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - "./infra/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U postgres -h 127.0.0.1
+      interval: 4s
+      timeout: 3s
+      retries: 40
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_LOG_DIRS: "/var/lib/kafka/data/logs"
+      KAFKA_HEAP_OPTS: "-Xms192m -Xmx384m"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"
+      interval: 10s
+      timeout: 8s
+      retries: 30
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    environment:
+      CLICKHOUSE_USER: river
+      CLICKHOUSE_PASSWORD: demo-clickhouse
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - "./infra/clickhouse.sql:/docker-entrypoint-initdb.d/10-init.sql:ro"
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    ports:
+      - 127.0.0.1:8025:8025
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.2.4
+    command:
+      - start-dev
+      - "--import-realm"
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/identity
+      KC_DB_USERNAME: identity
+      KC_DB_PASSWORD: demo-identity
+      KC_HOSTNAME: http://localhost:8180
+    volumes:
+      - "./infra/realm.json:/opt/keycloak/data/import/realm.json:ro"
+    ports:
+      - 127.0.0.1:8180:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+  users:
+    image: riverbank-api:local
+    environment:
+      SERVICE: users
+      JAVA_TOOL_OPTIONS: "-Xms40m -Xmx192m"
+    restart: on-failure
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      accounts:
+        condition: service_started
+    pull_policy: never
+  accounts:
+    image: riverbank-api:local
+    build: "."
+    environment:
+      SERVICE: accounts
+      JAVA_TOOL_OPTIONS: "-Xms40m -Xmx192m"
+    restart: on-failure
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    pull_policy: never
+  payments:
+    image: riverbank-api:local
+    environment:
+      SERVICE: payments
+      JAVA_TOOL_OPTIONS: "-Xms40m -Xmx192m"
+    restart: on-failure
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      accounts:
+        condition: service_started
+    pull_policy: never
+  cards:
+    image: riverbank-api:local
+    environment:
+      SERVICE: cards
+      ACCOUNTS_URL: http://accounts:8080
+      JAVA_TOOL_OPTIONS: "-Xms40m -Xmx192m"
+    restart: on-failure
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      accounts:
+        condition: service_started
+    pull_policy: never
+  loans:
+    image: riverbank-api:local
+    environment:
+      SERVICE: loans
+      JAVA_TOOL_OPTIONS: "-Xms40m -Xmx192m"
+    restart: on-failure
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      accounts:
+        condition: service_started
+    pull_policy: never
+  deposits:
+    image: riverbank-api:local
+    environment:
+      SERVICE: deposits
+      JAVA_TOOL_OPTIONS: "-Xms40m -Xmx192m"
+    restart: on-failure
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      accounts:
+        condition: service_started
+    pull_policy: never
+  notifications:
+    image: riverbank-api:local
+    environment:
+      SERVICE: notifications
+      JAVA_TOOL_OPTIONS: "-Xms40m -Xmx192m"
+    restart: on-failure
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      accounts:
+        condition: service_started
+    pull_policy: never
+  analytics:
+    image: riverbank-api:local
+    environment:
+      SERVICE: analytics
+      JAVA_TOOL_OPTIONS: "-Xms40m -Xmx192m"
+    restart: on-failure
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      accounts:
+        condition: service_started
+    pull_policy: never
+  auth:
+    image: riverbank-api:local
+    environment:
+      SERVICE: auth
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_CLIENT_SECRET: river-auth-secret
+      JAVA_TOOL_OPTIONS: "-Xms40m -Xmx192m"
+    restart: on-failure
+    depends_on:
+      keycloak:
+        condition: service_started
+    pull_policy: never
+  api-gateway:
+    image: riverbank-gateway:local
+    build:
+      context: .
+      target: gateway
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms40m -Xmx192m"
+    ports:
+      - 127.0.0.1:8080:8080
+    restart: on-failure
+volumes:
+  postgres-data: {}
+  kafka-data: {}
+  clickhouse-data: {}

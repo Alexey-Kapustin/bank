@@ -1,0 +1,156 @@
+package dev.riverbank.gateway;
+
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class GatewayTest {
+    private static final String ISSUER = "http://localhost/realms/test";
+    private static final List<HttpServer> servers = new ArrayList<>();
+    private static final HttpClient client = HttpClient.newHttpClient();
+    private static final RSAKey key = signingKey();
+    @LocalServerPort int port;
+
+    private static RSAKey signingKey() {
+        try {
+            return new RSAKeyGenerator(2048).keyID("test").generate();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void reply(HttpExchange exchange, int status, String body) throws IOException {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        exchange.sendResponseHeaders(status, bytes.length);
+        try (var stream = exchange.getResponseBody()) {
+            stream.write(bytes);
+        }
+    }
+
+    private static String serve(com.sun.net.httpserver.HttpHandler handler) throws IOException {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", handler);
+        server.start();
+        servers.add(server);
+        return "http://127.0.0.1:" + server.getAddress().getPort();
+    }
+
+    @DynamicPropertySource
+    static void backends(DynamicPropertyRegistry properties) throws IOException {
+        var jwks = serve(exchange -> {
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            reply(exchange, 200, new JWKSet(key.toPublicJWK()).toString());
+        });
+        properties.add("JWKS", () -> jwks);
+        properties.add("ISSUER", () -> ISSUER);
+        for (String service : List.of("auth", "users", "accounts", "payments", "cards", "loans", "deposits", "notifications", "analytics")) {
+            String address = serve(exchange -> {
+                if (exchange.getRequestMethod().equals("POST")) {
+                    var headers = exchange.getRequestHeaders();
+                    String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                    reply(exchange, 202, String.join("\n", service, exchange.getRequestURI().toASCIIString(),
+                            headers.getFirst("Authorization"), headers.getFirst("Idempotency-Key"), body));
+                } else {
+                    reply(exchange, 200, service + " " + exchange.getRequestURI());
+                }
+            });
+            properties.add(service.toUpperCase(Locale.ROOT) + "_URL", () -> address);
+        }
+    }
+
+    @AfterAll
+    static void shutdown() {
+        servers.forEach(server -> server.stop(0));
+    }
+
+    private String jwt(String issuer, String audience) throws Exception {
+        var claims = new JWTClaimsSet.Builder().subject("anna").issuer(issuer).audience(audience)
+                .expirationTime(Date.from(Instant.now().plusSeconds(120))).build();
+        var signed = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(), claims);
+        signed.sign(new RSASSASigner(key));
+        return signed.serialize();
+    }
+
+    private HttpRequest.Builder request(String path) {
+        return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
+    }
+
+    private HttpResponse<String> send(HttpRequest.Builder request) throws Exception {
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"auth", "users", "accounts", "payments", "cards", "loans", "deposits", "notifications", "analytics"})
+    void forwardsCollectionAndSubpath(String service) throws Exception {
+        var bearer = "Bearer " + jwt(ISSUER, "river-api");
+        for (String suffix : List.of("", "/one?limit=3")) {
+            String path = "/api/" + service + suffix;
+            var result = send(request(path).header("Authorization", bearer));
+            assertEquals(200, result.statusCode());
+            assertEquals(service + " " + path, result.body());
+        }
+    }
+
+    @Test
+    void preservesPaymentRequestAndUpstreamStatus() throws Exception {
+        String bearer = "Bearer " + jwt(ISSUER, "river-api");
+        String body = "{\"amount\":500}";
+        var result = send(request("/api/payments").header("Authorization", bearer)
+                .header("Idempotency-Key", "req-42").header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body)));
+        assertEquals(202, result.statusCode());
+        assertEquals(String.join("\n", "payments", "/api/payments", bearer, "req-42", body), result.body());
+    }
+
+    @Test
+    void allowsPublicAuthRegistrationAndPasswordReset() throws Exception {
+        for (String path : List.of("/api/auth/register", "/api/auth/password-reset")) {
+            var result = send(request(path).header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{}")));
+            assertEquals(202, result.statusCode());
+            assertTrue(result.body().startsWith("auth\n" + path));
+        }
+    }
+
+    @Test
+    void checksIssuerAndAudienceAndExposesHealth() throws Exception {
+        assertEquals(200, send(request("/health")).statusCode());
+        assertEquals(401, send(request("/api/payments")).statusCode());
+        for (String invalid : List.of(jwt(ISSUER, "another-api"), jwt("http://another-issuer", "river-api"))) {
+            assertEquals(401, send(request("/api/payments").header("Authorization", "Bearer " + invalid)).statusCode());
+        }
+        assertEquals(404, send(request("/api/users-extra").header("Authorization", "Bearer " + jwt(ISSUER, "river-api"))).statusCode());
+    }
+}
