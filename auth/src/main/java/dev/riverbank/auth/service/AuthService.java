@@ -1,23 +1,19 @@
 package dev.riverbank.auth.service;
 
-import dev.riverbank.auth.client.KeycloakAdminClient;
-import dev.riverbank.auth.client.dto.KeycloakCredential;
-import dev.riverbank.auth.client.dto.KeycloakRole;
-import dev.riverbank.auth.client.dto.KeycloakUser;
-import dev.riverbank.auth.client.dto.KeycloakUserRequest;
-import dev.riverbank.auth.config.KeycloakProperties;
 import dev.riverbank.auth.dto.PasswordResetRequest;
 import dev.riverbank.auth.dto.RegisterRequest;
 import dev.riverbank.auth.dto.RegisterResponse;
 import dev.riverbank.auth.dto.SessionResponse;
-import dev.riverbank.auth.dto.UserDetails;
-import dev.riverbank.auth.dto.UserSummary;
+import dev.riverbank.identity.client.KeycloakAdminClient;
+import dev.riverbank.identity.client.dto.KeycloakCredential;
+import dev.riverbank.identity.client.dto.KeycloakUser;
+import dev.riverbank.identity.client.dto.KeycloakUserRequest;
+import dev.riverbank.identity.config.KeycloakProperties;
 import java.net.URI;
 import java.util.Collection;
 import java.util.List;
-import java.util.Set;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -27,14 +23,21 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class AuthService {
-    private static final Set<String> MANAGED_ROLES = Set.of("analyst", "admin");
     private static final List<String> PASSWORD_RESET_ACTIONS = List.of("UPDATE_PASSWORD");
 
     private final KeycloakAdminClient keycloak;
     private final KeycloakProperties properties;
     private final ResetThrottle throttle;
+    private final int resetLifespan;
+
+    public AuthService(KeycloakAdminClient keycloak, KeycloakProperties properties, ResetThrottle throttle,
+                       @Value("${keycloak.reset-lifespan}") int resetLifespan) {
+        this.keycloak = keycloak;
+        this.properties = properties;
+        this.throttle = throttle;
+        this.resetLifespan = resetLifespan;
+    }
 
     public RegisterResponse register(RegisterRequest request) {
         String username = request.username().strip();
@@ -61,7 +64,7 @@ public class AuthService {
             KeycloakUser user = findByIdentity(identity);
             if (user == null || user.email() == null || user.email().isBlank()) return;
             keycloak.executeActionsEmail(properties.realm(), user.id(),
-                    properties.resetLifespan(), PASSWORD_RESET_ACTIONS);
+                    resetLifespan, PASSWORD_RESET_ACTIONS);
         } catch (RuntimeException exception) {
             // The response must not reveal whether the account exists or the mail failed.
             log.warn("Не удалось отправить письмо сброса пароля", exception);
@@ -72,51 +75,6 @@ public class AuthService {
         String username = token.getToken().getClaimAsString("preferred_username");
         String email = token.getToken().getClaimAsString("email");
         return new SessionResponse(token.getName(), username, email, roles(token.getToken()));
-    }
-
-    public List<UserSummary> listUsers(String search, int first, int max) {
-        int pageStart = Math.max(first, 0);
-        int pageSize = Math.min(Math.max(max, 1), 100);
-        return keycloak.users(properties.realm(), null, null, blankToNull(search), null,
-                        pageStart, pageSize, true).stream()
-                .map(user -> new UserSummary(user.id(), user.username(), user.email(),
-                        Boolean.TRUE.equals(user.enabled())))
-                .toList();
-    }
-
-    public UserDetails user(String id) {
-        KeycloakUser user = keycloak.user(properties.realm(), id);
-        return new UserDetails(user.id(), user.username(), user.email(), user.firstName(), user.lastName(),
-                Boolean.TRUE.equals(user.enabled()), roleNames(id));
-    }
-
-    public void replaceRoles(String userId, List<String> requestedRoles, String actorId) {
-        List<String> roles = requestedRoles.stream().distinct().toList();
-        for (String role : roles) {
-            if (!MANAGED_ROLES.contains(role)) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Неизвестная роль: " + role);
-            }
-        }
-        List<KeycloakRole> current = keycloak.realmRoles(properties.realm(), userId);
-        List<String> currentNames = current.stream().map(KeycloakRole::name).toList();
-        if (userId.equals(actorId) && currentNames.contains("admin") && !roles.contains("admin")) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Нельзя снять роль admin с самого себя");
-        }
-        List<KeycloakRole> managedCurrent = current.stream()
-                .filter(role -> MANAGED_ROLES.contains(role.name()))
-                .toList();
-        List<KeycloakRole> desired = roles.stream()
-                .map(role -> keycloak.role(properties.realm(), role))
-                .toList();
-        List<KeycloakRole> toRemove = managedCurrent.stream()
-                .filter(role -> !roles.contains(role.name()))
-                .toList();
-        List<KeycloakRole> toAdd = desired.stream()
-                .filter(role -> managedCurrent.stream().noneMatch(existing -> existing.name().equals(role.name())))
-                .toList();
-        if (!toRemove.isEmpty()) keycloak.removeRealmRoles(properties.realm(), userId, toRemove);
-        if (!toAdd.isEmpty()) keycloak.addRealmRoles(properties.realm(), userId, toAdd);
     }
 
     private List<KeycloakUser> findByUsername(String username) {
@@ -145,21 +103,10 @@ public class AuthService {
                         "Keycloak не вернул идентификатор пользователя"));
     }
 
-    private List<String> roleNames(String id) {
-        return keycloak.realmRoles(properties.realm(), id).stream()
-                .map(KeycloakRole::name)
-                .sorted()
-                .toList();
-    }
-
     private static List<String> roles(Jwt jwt) {
         Object roles = jwt.getClaimAsMap("realm_access") == null
                 ? null : jwt.getClaimAsMap("realm_access").get("roles");
         if (!(roles instanceof Collection<?> names)) return List.of();
         return names.stream().map(String::valueOf).sorted().toList();
-    }
-
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value.strip();
     }
 }

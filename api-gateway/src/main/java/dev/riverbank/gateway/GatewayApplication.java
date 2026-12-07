@@ -1,14 +1,24 @@
 package dev.riverbank.gateway;
 
+import java.util.List;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.cloud.gateway.filter.ratelimit.KeyResolver;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.reactive.CorsConfigurationSource;
+import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 import org.springframework.web.reactive.function.server.RouterFunction;
 import org.springframework.web.reactive.function.server.ServerResponse;
+import reactor.core.publisher.Mono;
 
 import static org.springframework.web.reactive.function.server.RouterFunctions.route;
 
@@ -19,14 +29,49 @@ public class GatewayApplication {
     }
 
     @Bean
-    SecurityWebFilterChain security(ServerHttpSecurity http) {
+    SecurityWebFilterChain security(ServerHttpSecurity http, CorsConfigurationSource cors) {
         return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
+                .cors(spec -> spec.configurationSource(cors))
                 .authorizeExchange(exchange -> exchange
                         .pathMatchers(HttpMethod.GET, "/health").permitAll()
-                        .pathMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/password-reset").permitAll()
+                        .pathMatchers(HttpMethod.GET, "/swagger-ui.html", "/swagger-ui/**",
+                                "/v3/api-docs", "/v3/api-docs/**").permitAll()
+                        .pathMatchers(HttpMethod.POST,
+                                "/api/auth/login", "/api/auth/register", "/api/auth/password-reset").permitAll()
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(resource -> resource.jwt(Customizer.withDefaults()))
                 .build();
+    }
+
+    @Bean
+    CorsConfigurationSource corsConfigurationSource(@Value("${riverbank.cors.allowed-origins}") List<String> origins) {
+        CorsConfiguration cors = new CorsConfiguration();
+        cors.setAllowedOrigins(origins);
+        cors.setAllowedMethods(List.of("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key"));
+        cors.setExposedHeaders(List.of("X-RateLimit-Remaining", "X-RateLimit-Burst-Capacity",
+                "X-RateLimit-Replenish-Rate", "X-RateLimit-Requested-Tokens"));
+        cors.setMaxAge(600L);
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/api/**", cors);
+        return source;
+    }
+
+    @Bean
+    @Primary
+    KeyResolver apiRateLimitKey(@Qualifier("clientIpRateLimitKey") KeyResolver clientIpRateLimitKey) {
+        return exchange -> exchange.getPrincipal()
+                .ofType(JwtAuthenticationToken.class)
+                .map(token -> "subject:" + token.getName())
+                .switchIfEmpty(clientIpRateLimitKey.resolve(exchange));
+    }
+
+    @Bean
+    KeyResolver clientIpRateLimitKey() {
+        return exchange -> Mono.fromSupplier(() -> {
+            var remote = exchange.getRequest().getRemoteAddress();
+            return "ip:" + (remote == null ? "unknown" : remote.getHostString());
+        });
     }
 
     @Bean

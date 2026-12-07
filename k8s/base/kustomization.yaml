@@ -1,0 +1,35 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - resources.yaml
+  - observability.yaml
+  - ../../infra
+configMapGenerator:
+  - name: application-settings
+    literals:
+      - SPRING_PROFILES_INCLUDE=logstash
+      - VIRTUAL_THREADS_ENABLED=true
+      - SWAGGER_ENABLED=true
+      - ISSUER=http://localhost:8180/realms/river
+      - KC_HOSTNAME=http://localhost:8180
+  - name: gateway-settings
+    literals:
+      - CORS_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173
+      - API_RATE_LIMIT_PER_SECOND=20
+      - API_RATE_LIMIT_BURST=40
+      - AUTH_RATE_LIMIT_PER_SECOND=2
+      - AUTH_RATE_LIMIT_BURST=10
+secretGenerator:
+  - name: riverbank-credentials
+    literals:
+      - POSTGRES_BOOTSTRAP_PASSWORD=demo-bootstrap
+      - USERS_DB_PASSWORD=demo-users
+      - ACCOUNTS_DB_PASSWORD=demo-accounts
+      - PAYMENTS_DB_PASSWORD=demo-payments
+      - CARDS_DB_PASSWORD=demo-cards
+      - LOANS_DB_PASSWORD=demo-loans
+      - DEPOSITS_DB_PASSWORD=demo-deposits
+      - NOTIFICATIONS_DB_PASSWORD=demo-notifications
+      - IDENTITY_DB_PASSWORD=demo-identity
+      - CLICKHOUSE_PASSWORD=demo-clickhouse
+      - KEYCLOAK_CLIENT_SECRET=river-auth-secret

@@ -1,10 +1,11 @@
 package dev.riverbank.auth;
 
+import dev.riverbank.identity.config.KeycloakConfiguration;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
-import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
+import org.springframework.context.annotation.Import;
 
-@ConfigurationPropertiesScan
+@Import(KeycloakConfiguration.class)
 @SpringBootApplication(scanBasePackages = {"dev.riverbank.common", "dev.riverbank.platform", "dev.riverbank.auth"})
 public class AuthApplication {
     public static void main(String[] args) {

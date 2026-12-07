@@ -11,13 +11,18 @@ import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.cloud.gateway.filter.ratelimit.RateLimiter;
+import org.springframework.cloud.gateway.filter.ratelimit.RedisRateLimiter;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import reactor.core.publisher.Mono;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -31,9 +36,15 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class GatewayTest {
@@ -42,6 +53,12 @@ class GatewayTest {
     private static final HttpClient client = HttpClient.newHttpClient();
     private static final RSAKey key = signingKey();
     @LocalServerPort int port;
+    @MockitoBean RedisRateLimiter limiter;
+
+    @BeforeEach
+    void allowRequests() {
+        when(limiter.isAllowed(anyString(), anyString())).thenReturn(Mono.just(new RateLimiter.Response(true, Map.of())));
+    }
 
     private static RSAKey signingKey() {
         try {
@@ -135,12 +152,25 @@ class GatewayTest {
     }
 
     @Test
-    void allowsPublicAuthRegistrationAndPasswordReset() throws Exception {
-        for (String path : List.of("/api/auth/register", "/api/auth/password-reset")) {
+    void allowsPublicAuthRequests() throws Exception {
+        for (String path : List.of("/api/auth/login", "/api/auth/register", "/api/auth/password-reset")) {
             var result = send(request(path).header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString("{}")));
             assertEquals(202, result.statusCode());
             assertTrue(result.body().startsWith("auth\n" + path));
+        }
+    }
+
+    @Test
+    void forwardsAdminUsersAndLegacyPathsToUsersService() throws Exception {
+        String bearer = "Bearer " + jwt(ISSUER, "river-api");
+        for (String base : List.of("/api/admin/users", "/api/auth/users")) {
+            assertEquals(401, send(request(base)).statusCode());
+            for (String suffix : List.of("?first=1&max=3", "/user-1")) {
+                var result = send(request(base + suffix).header("Authorization", bearer));
+                assertEquals(200, result.statusCode());
+                assertEquals("users /api/admin/users" + suffix, result.body());
+            }
         }
     }
 
@@ -152,5 +182,54 @@ class GatewayTest {
             assertEquals(401, send(request("/api/payments").header("Authorization", "Bearer " + invalid)).statusCode());
         }
         assertEquals(404, send(request("/api/users-extra").header("Authorization", "Bearer " + jwt(ISSUER, "river-api"))).statusCode());
+    }
+
+    @Test
+    void handlesCorsPreflightBeforeAuthentication() throws Exception {
+        String origin = "http://localhost:5173";
+        var response = send(preflight(origin));
+
+        assertEquals(200, response.statusCode());
+        assertEquals(origin, response.headers().firstValue("Access-Control-Allow-Origin").orElseThrow());
+        assertEquals(403, send(preflight("https://other.example")).statusCode());
+    }
+
+    private HttpRequest.Builder preflight(String origin) {
+        return request("/api/payments")
+                .header("Origin", origin)
+                .header("Access-Control-Request-Method", "POST")
+                .header("Access-Control-Request-Headers", "Authorization, Content-Type, Idempotency-Key")
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody());
+    }
+
+    @Test
+    void rateLimitsPublicAuthByClientIp() throws Exception {
+        when(limiter.isAllowed(eq("public-auth"), startsWith("ip:")))
+                .thenReturn(Mono.just(new RateLimiter.Response(false, Map.of("X-RateLimit-Remaining", "0"))));
+
+        var response = send(request("/api/auth/login").POST(HttpRequest.BodyPublishers.ofString("{}")));
+
+        assertEquals(429, response.statusCode());
+        assertEquals("0", response.headers().firstValue("X-RateLimit-Remaining").orElseThrow());
+    }
+
+    @Test
+    void rateLimitsBankingRoutesBySubject() throws Exception {
+        String bearer = "Bearer " + jwt(ISSUER, "river-api");
+        var response = send(request("/api/accounts").header("Authorization", bearer));
+
+        assertEquals(200, response.statusCode());
+        verify(limiter).isAllowed("accounts", "subject:anna");
+    }
+
+    @Test
+    void exposesSwaggerUiAndRoutesServiceDocumentsWithoutJwt() throws Exception {
+        assertEquals(200, send(request("/swagger-ui/index.html")).statusCode());
+        var config = send(request("/v3/api-docs/swagger-config"));
+        assertEquals(200, config.statusCode());
+        assertTrue(config.body().contains("/v3/api-docs/accounts"));
+        var response = send(request("/v3/api-docs/accounts"));
+        assertEquals(200, response.statusCode());
+        assertEquals("accounts /v3/api-docs", response.body());
     }
 }

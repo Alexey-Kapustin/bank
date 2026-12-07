@@ -63,10 +63,8 @@ def token(username):
         values = parse.parse_qs(parse.urlsplit(callback.location).query)
     if values.get("state") != [state] or "code" not in values:
         raise RuntimeError("Keycloak login failed for " + username)
-    body = dict(grant_type="authorization_code", client_id=CLIENT_ID,
-                code=values["code"][0], redirect_uri=REDIRECT, code_verifier=verifier)
-    with client.open(REALM + "/token", parse.urlencode(body).encode(), timeout=15) as result:
-        return json.load(result)["access_token"]
+    body = dict(code=values["code"][0], redirectUri=REDIRECT, codeVerifier=verifier)
+    return api(None, "auth/login", "POST", body)["accessToken"]
 
 
 def api(bearer, path, method="GET", body=None, key=None):

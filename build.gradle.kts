@@ -19,6 +19,15 @@ subprojects {
 val mapstructVersion = "1.6.3"
 
 val bankingServices = listOf("users", "accounts", "payments", "cards", "loans", "deposits", "notifications", "analytics", "auth")
+configure((bankingServices + "api-gateway").map { project(":$it") }) {
+    dependencies {
+        "runtimeOnly"("net.logstash.logback:logstash-logback-encoder:7.4")
+    }
+    tasks.named<ProcessResources>("processResources") {
+        from(rootProject.file("infra/logback-spring.xml"))
+    }
+}
+
 configure(bankingServices.map { project(":$it") }) {
     apply(plugin = "application")
     extensions.configure<JavaApplication> {

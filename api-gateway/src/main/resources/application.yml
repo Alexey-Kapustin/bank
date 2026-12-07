@@ -1,6 +1,12 @@
 spring:
   application:
     name: api-gateway
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      port: ${REDIS_PORT:6379}
+      connect-timeout: 500ms
+      timeout: 500ms
   security:
     oauth2:
       resourceserver:
@@ -12,40 +18,114 @@ spring:
     gateway:
       server:
         webflux:
+          default-filters:
+            - 'RewritePath=^/v3/api-docs/[a-z]+$, /v3/api-docs'
           routes:
+            - id: public-auth
+              order: -2
+              uri: ${AUTH_URL:http://auth:8080}
+              predicates:
+                - Path=/api/auth/login,/api/auth/register,/api/auth/password-reset
+                - Method=POST
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: '#{@clientIpRateLimitKey}'
+                    redis-rate-limiter.replenishRate: ${AUTH_RATE_LIMIT_PER_SECOND:2}
+                    redis-rate-limiter.burstCapacity: ${AUTH_RATE_LIMIT_BURST:10}
+            - id: legacy-admin-users
+              order: -1
+              uri: ${USERS_URL:http://users:8080}
+              predicates:
+                - Path=/api/auth/users,/api/auth/users/**
+              filters:
+                - &api-rate-limit
+                  name: RequestRateLimiter
+                  args:
+                    key-resolver: '#{@apiRateLimitKey}'
+                    redis-rate-limiter.replenishRate: ${API_RATE_LIMIT_PER_SECOND:20}
+                    redis-rate-limiter.burstCapacity: ${API_RATE_LIMIT_BURST:40}
+                - StripPrefix=2
+                - PrefixPath=/api/admin
             - id: auth
               uri: ${AUTH_URL:http://auth:8080}
               predicates:
-                - Path=/api/auth,/api/auth/**
+                - Path=/api/auth,/api/auth/**,/v3/api-docs/auth
+              filters:
+                - *api-rate-limit
             - id: users
               uri: ${USERS_URL:http://users:8080}
               predicates:
-                - Path=/api/users,/api/users/**
+                - Path=/api/users,/api/users/**,/api/admin/users,/api/admin/users/**,/v3/api-docs/users
+              filters:
+                - *api-rate-limit
             - id: accounts
               uri: ${ACCOUNTS_URL:http://accounts:8080}
               predicates:
-                - Path=/api/accounts,/api/accounts/**
+                - Path=/api/accounts,/api/accounts/**,/v3/api-docs/accounts
+              filters:
+                - *api-rate-limit
             - id: payments
               uri: ${PAYMENTS_URL:http://payments:8080}
               predicates:
-                - Path=/api/payments,/api/payments/**
+                - Path=/api/payments,/api/payments/**,/v3/api-docs/payments
+              filters:
+                - *api-rate-limit
             - id: cards
               uri: ${CARDS_URL:http://cards:8080}
               predicates:
-                - Path=/api/cards,/api/cards/**
+                - Path=/api/cards,/api/cards/**,/v3/api-docs/cards
+              filters:
+                - *api-rate-limit
             - id: loans
               uri: ${LOANS_URL:http://loans:8080}
               predicates:
-                - Path=/api/loans,/api/loans/**
+                - Path=/api/loans,/api/loans/**,/v3/api-docs/loans
+              filters:
+                - *api-rate-limit
             - id: deposits
               uri: ${DEPOSITS_URL:http://deposits:8080}
               predicates:
-                - Path=/api/deposits,/api/deposits/**
+                - Path=/api/deposits,/api/deposits/**,/v3/api-docs/deposits
+              filters:
+                - *api-rate-limit
             - id: notifications
               uri: ${NOTIFICATIONS_URL:http://notifications:8080}
               predicates:
-                - Path=/api/notifications,/api/notifications/**
+                - Path=/api/notifications,/api/notifications/**,/v3/api-docs/notifications
+              filters:
+                - *api-rate-limit
             - id: analytics
               uri: ${ANALYTICS_URL:http://analytics:8080}
               predicates:
-                - Path=/api/analytics,/api/analytics/**
+                - Path=/api/analytics,/api/analytics/**,/v3/api-docs/analytics
+              filters:
+                - *api-rate-limit
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:true}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:true}
+    disable-swagger-default-url: true
+    urls:
+      - name: auth
+        url: /v3/api-docs/auth
+      - name: users
+        url: /v3/api-docs/users
+      - name: accounts
+        url: /v3/api-docs/accounts
+      - name: payments
+        url: /v3/api-docs/payments
+      - name: cards
+        url: /v3/api-docs/cards
+      - name: loans
+        url: /v3/api-docs/loans
+      - name: deposits
+        url: /v3/api-docs/deposits
+      - name: notifications
+        url: /v3/api-docs/notifications
+      - name: analytics
+        url: /v3/api-docs/analytics
+riverbank:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173}
