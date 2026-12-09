@@ -13,3 +13,4 @@ patches:
       metadata:
         name: demo-secrets
   - path: keycloak.yaml
+  - path: gateway-load-balancer.yaml

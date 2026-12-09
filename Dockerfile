@@ -3,12 +3,20 @@ WORKDIR /src
 COPY . .
 
 FROM source AS build-services
-RUN ./gradlew --no-daemon :accounts:installDist jar
-RUN mkdir -p /app/lib && cp accounts/build/install/accounts/lib/*.jar /app/lib/ \
-    && rm /app/lib/accounts-*.jar \
-    && for service in users accounts payments cards loans deposits notifications analytics auth; do \
-         mkdir -p "/app/$service"; cp "$service"/build/libs/*.jar "/app/$service/"; \
-       done
+RUN set -eu; \
+    set --; while read -r service; do set -- "$@" ":$service:installDist"; done < services.txt; \
+    ./gradlew --no-daemon "$@"; \
+    mkdir -p /app/lib; \
+    while read -r service; do \
+      cp -r "$service/build/install/$service" "/app/$service"; \
+      for jar in "/app/$service/lib/"*.jar; do \
+        shared="/app/lib/${jar##*/}"; \
+        if [ ! -e "$shared" ]; then mv "$jar" "$shared"; \
+        elif cmp -s "$jar" "$shared"; then rm "$jar"; \
+        else continue; fi; \
+        ln -s "../../lib/${jar##*/}" "$jar"; \
+      done; \
+    done < services.txt
 
 FROM source AS build-gateway
 RUN ./gradlew --no-daemon :api-gateway:installDist

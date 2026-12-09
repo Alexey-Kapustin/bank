@@ -9,9 +9,16 @@ configMapGenerator:
     literals:
       - SPRING_PROFILES_INCLUDE=logstash
       - VIRTUAL_THREADS_ENABLED=true
+      - DB_POOL_MAX_SIZE=5
       - SWAGGER_ENABLED=true
       - ISSUER=http://localhost:8180/realms/river
       - KC_HOSTNAME=http://localhost:8180
+  - name: database-settings
+    literals:
+      - PG_MAX_CONNECTIONS=100
+  - name: keycloak-database-settings
+    literals:
+      - KEYCLOAK_DB_POOL_MAX_SIZE=10
   - name: gateway-settings
     literals:
       - CORS_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173

@@ -19,6 +19,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.cloud.gateway.filter.ratelimit.RateLimiter;
 import org.springframework.cloud.gateway.filter.ratelimit.RedisRateLimiter;
+import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
+import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -138,6 +140,22 @@ class GatewayTest {
             assertEquals(200, result.statusCode());
             assertEquals(service + " " + path, result.body());
         }
+    }
+
+    @Test
+    void acceptsForwardedIpOnlyFromConfiguredProxy() {
+        var resolver = new GatewayApplication().clientIpRateLimitKey(List.of("192.0.2.10"));
+        var proxied = MockServerHttpRequest.post("/api/auth/login")
+                .remoteAddress(new InetSocketAddress("192.0.2.10", 12345))
+                .header("X-Forwarded-For", "203.0.113.42")
+                .build();
+        var direct = MockServerHttpRequest.post("/api/auth/login")
+                .remoteAddress(new InetSocketAddress("192.0.2.20", 12345))
+                .header("X-Forwarded-For", "203.0.113.42")
+                .build();
+
+        assertEquals("ip:203.0.113.42", resolver.resolve(MockServerWebExchange.from(proxied)).block());
+        assertEquals("ip:192.0.2.20", resolver.resolve(MockServerWebExchange.from(direct)).block());
     }
 
     @Test

@@ -1,5 +1,6 @@
 package dev.riverbank.gateway;
 
+import io.netty.util.NetUtil;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -12,13 +13,15 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.web.server.util.matcher.IpAddressServerWebExchangeMatcher;
+import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher.MatchResult;
 import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.CorsConfigurationSource;
 import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 import org.springframework.web.reactive.function.server.RouterFunction;
 import org.springframework.web.reactive.function.server.ServerResponse;
-import reactor.core.publisher.Mono;
+import reactor.core.publisher.Flux;
 
 import static org.springframework.web.reactive.function.server.RouterFunctions.route;
 
@@ -67,11 +70,26 @@ public class GatewayApplication {
     }
 
     @Bean
-    KeyResolver clientIpRateLimitKey() {
-        return exchange -> Mono.fromSupplier(() -> {
-            var remote = exchange.getRequest().getRemoteAddress();
-            return "ip:" + (remote == null ? "unknown" : remote.getHostString());
-        });
+    KeyResolver clientIpRateLimitKey(
+            @Value("${riverbank.rate-limit.trusted-proxy-addresses:}") List<String> trustedAddresses) {
+        var trustedProxies = trustedAddresses.stream()
+                .filter(address -> !address.isBlank())
+                .map(IpAddressServerWebExchangeMatcher::new)
+                .toList();
+        return exchange -> Flux.fromIterable(trustedProxies)
+                .concatMap(proxy -> proxy.matches(exchange))
+                .any(MatchResult::isMatch)
+                .map(trusted -> {
+                    if (trusted) {
+                        String forwarded = exchange.getRequest().getHeaders().getFirst("X-Forwarded-For");
+                        if (forwarded != null
+                                && (NetUtil.isValidIpV4Address(forwarded) || NetUtil.isValidIpV6Address(forwarded))) {
+                            return "ip:" + forwarded;
+                        }
+                    }
+                    var remote = exchange.getRequest().getRemoteAddress();
+                    return "ip:" + (remote == null ? "unknown" : remote.getHostString());
+                });
     }
 
     @Bean

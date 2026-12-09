@@ -62,6 +62,10 @@ items:
           containers:
             - name: postgres
               image: postgres:16-alpine
+              args: ["postgres", "-c", "max_connections=$(PG_MAX_CONNECTIONS)"]
+              envFrom:
+                - configMapRef:
+                    name: database-settings
               imagePullPolicy: IfNotPresent
               env:
                 - name: POSTGRES_PASSWORD
@@ -308,6 +312,13 @@ items:
               env:
                 - name: KC_DB
                   value: postgres
+                - name: JAVA_OPTS_KC_HEAP
+                  value: "-Xms64m -Xmx512m"
+                - name: KC_DB_POOL_MAX_SIZE
+                  valueFrom:
+                    configMapKeyRef:
+                      name: keycloak-database-settings
+                      key: KEYCLOAK_DB_POOL_MAX_SIZE
                 - name: KC_DB_URL
                   value: jdbc:postgresql://postgres:5432/identity
                 - name: KC_DB_USERNAME
@@ -815,6 +826,10 @@ items:
                   value: auth
                 - name: KEYCLOAK_URL
                   value: http://keycloak:8080
+                - name: REDIS_HOST
+                  value: redis
+                - name: REDIS_PORT
+                  value: "6379"
                 - name: KEYCLOAK_CLIENT_SECRET
                   valueFrom:
                     secretKeyRef:
@@ -849,7 +864,10 @@ items:
     spec:
       replicas: 1
       strategy:
-        type: Recreate
+        type: RollingUpdate
+        rollingUpdate:
+          maxUnavailable: 0
+          maxSurge: 1
       selector:
         matchLabels:
           app: api-gateway
@@ -859,6 +877,13 @@ items:
             app: api-gateway
         spec:
           enableServiceLinks: false
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+              labelSelector:
+                matchLabels:
+                  app: api-gateway
           containers:
             - name: api-gateway
               image: riverbank-gateway:local

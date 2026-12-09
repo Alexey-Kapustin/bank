@@ -2,16 +2,15 @@ package dev.riverbank.auth.service;
 
 import dev.riverbank.auth.dto.LoginRequest;
 import dev.riverbank.auth.dto.LoginResponse;
+import dev.riverbank.auth.exception.AuthException;
 import dev.riverbank.identity.client.KeycloakTokenClient;
 import dev.riverbank.identity.client.dto.KeycloakToken;
 import dev.riverbank.identity.config.KeycloakProperties;
 import feign.FeignException;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.StringUtils;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class LoginService {
@@ -38,18 +37,14 @@ public class LoginService {
         try {
             token = client.token(properties.realm(), form);
         } catch (FeignException.BadRequest exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Keycloak отклонил код авторизации");
+            throw AuthException.invalidAuthorizationCode();
         } catch (FeignException exception) {
-            throw unavailable();
+            throw AuthException.tokenExchangeUnavailable();
         }
         if (token == null || !StringUtils.hasText(token.accessToken())) {
-            throw unavailable();
+            throw AuthException.tokenExchangeUnavailable();
         }
         return new LoginResponse(token.accessToken(), token.expiresIn(), token.refreshToken(),
                 token.refreshExpiresIn(), token.tokenType(), token.idToken());
-    }
-
-    private static ResponseStatusException unavailable() {
-        return new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Не удалось получить токены Keycloak");
     }
 }

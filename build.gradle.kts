@@ -18,7 +18,7 @@ subprojects {
 
 val mapstructVersion = "1.6.3"
 
-val bankingServices = listOf("users", "accounts", "payments", "cards", "loans", "deposits", "notifications", "analytics", "auth")
+val bankingServices = file("services.txt").readLines().filter { it.isNotBlank() }
 configure((bankingServices + "api-gateway").map { project(":$it") }) {
     dependencies {
         "runtimeOnly"("net.logstash.logback:logstash-logback-encoder:7.4")
@@ -44,5 +44,11 @@ configure(bankingServices.map { project(":$it") }) {
         "annotationProcessor"("org.projectlombok:lombok-mapstruct-binding:0.2.0")
         "testImplementation"("org.springframework.boot:spring-boot-starter-test")
         "testRuntimeOnly"("org.junit.platform:junit-platform-launcher")
+    }
+}
+
+project(":auth") {
+    dependencies {
+        "implementation"("org.springframework.boot:spring-boot-starter-data-redis")
     }
 }

@@ -2,6 +2,7 @@
   "realm": "river",
   "enabled": true,
   "registrationAllowed": false,
+  "duplicateEmailsAllowed": false,
   "sslRequired": "none",
   "smtpServer": {
     "host": "mailpit",

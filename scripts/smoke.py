@@ -42,12 +42,20 @@ class LoginForm(HTMLParser):
             self.action = attrs["action"]
 
 
+class LocalKeycloakCookiePolicy(http.cookiejar.DefaultCookiePolicy):
+    def return_ok_secure(self, cookie, req):
+        # Match browser behavior for the local Keycloak demo over HTTP.
+        return (req.host == parse.urlsplit(REALM).netloc
+                or super().return_ok_secure(cookie, req))
+
+
 def token(username):
     verifier = secrets.token_urlsafe(48)
     digest = hashlib.sha256(verifier.encode()).digest()
     challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
     state = secrets.token_urlsafe(24)
-    client = request.build_opener(CaptureCallback(), request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    cookies = http.cookiejar.CookieJar(policy=LocalKeycloakCookiePolicy())
+    client = request.build_opener(CaptureCallback(), request.HTTPCookieProcessor(cookies))
     params = dict(client_id=CLIENT_ID, redirect_uri=REDIRECT, response_type="code",
                   scope="openid", code_challenge_method="S256", code_challenge=challenge, state=state)
     page = client.open(REALM + "/auth?" + parse.urlencode(params), timeout=15)

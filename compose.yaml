@@ -3,11 +3,13 @@ x-application-environment: &application-environment
   JAVA_TOOL_OPTIONS: "-Xms40m -Xmx192m"
   SPRING_PROFILES_INCLUDE: logstash
   SWAGGER_ENABLED: ${SWAGGER_ENABLED:-true}
+  DB_POOL_MAX_SIZE: ${DB_POOL_MAX_SIZE:-5}
   VIRTUAL_THREADS_ENABLED: ${VIRTUAL_THREADS_ENABLED:-true}
 
 services:
   postgres:
     image: postgres:16-alpine
+    command: ["postgres", "-c", "max_connections=${PG_MAX_CONNECTIONS:-100}"]
     environment:
       POSTGRES_PASSWORD: demo-bootstrap
       PGDATA: "/var/lib/postgresql/data/pgdata"
@@ -65,6 +67,8 @@ services:
       - "--import-realm"
     environment:
       KC_DB: postgres
+      KC_DB_POOL_MAX_SIZE: ${KEYCLOAK_DB_POOL_MAX_SIZE:-10}
+      JAVA_OPTS_KC_HEAP: "${KEYCLOAK_JAVA_HEAP_OPTS:--Xms64m -Xmx512m}"
       KC_DB_URL: jdbc:postgresql://postgres:5432/identity
       KC_DB_USERNAME: identity
       KC_DB_PASSWORD: demo-identity
@@ -247,6 +251,10 @@ services:
       KEYCLOAK_URL: http://keycloak:8080
       KEYCLOAK_CLIENT_SECRET: river-auth-secret
       KEYCLOAK_LOGIN_CLIENT_ID: ${KEYCLOAK_LOGIN_CLIENT_ID:-river-cli}
+      KEYCLOAK_CONNECT_TIMEOUT_MS: ${KEYCLOAK_CONNECT_TIMEOUT_MS:-1000}
+      KEYCLOAK_READ_TIMEOUT_MS: ${KEYCLOAK_READ_TIMEOUT_MS:-3000}
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_PORT: ${REDIS_PORT:-6379}
     restart: on-failure
     depends_on:
       keycloak:
@@ -254,6 +262,7 @@ services:
     pull_policy: never
   api-gateway:
     image: riverbank-gateway:local
+    scale: ${GATEWAY_REPLICAS:-2}
     build:
       context: .
       target: gateway
@@ -264,12 +273,35 @@ services:
       API_RATE_LIMIT_BURST: ${API_RATE_LIMIT_BURST:-40}
       AUTH_RATE_LIMIT_PER_SECOND: ${AUTH_RATE_LIMIT_PER_SECOND:-2}
       AUTH_RATE_LIMIT_BURST: ${AUTH_RATE_LIMIT_BURST:-10}
+      TRUSTED_PROXY_ADDRESSES: ${LOAD_BALANCER_IP:-172.31.246.30}
     depends_on:
       redis:
         condition: service_healthy
+    networks:
+      default:
+      gateway-ingress:
+        aliases:
+          - gateway-upstream
+    restart: on-failure
+  load-balancer:
+    image: haproxy:3.2-alpine
     ports:
       - 127.0.0.1:8080:8080
+    volumes:
+      - ./infra/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    networks:
+      gateway-ingress:
+        ipv4_address: ${LOAD_BALANCER_IP:-172.31.246.30}
+    depends_on:
+      api-gateway:
+        condition: service_started
     restart: on-failure
+networks:
+  gateway-ingress:
+    ipam:
+      config:
+        - subnet: ${LOAD_BALANCER_SUBNET:-172.31.246.0/27}
+          ip_range: ${LOAD_BALANCER_DYNAMIC_RANGE:-172.31.246.0/28}
 volumes:
   postgres-data: {}
   kafka-data: {}

@@ -1,0 +1,9 @@
+users
+accounts
+payments
+cards
+loans
+deposits
+notifications
+analytics
+auth

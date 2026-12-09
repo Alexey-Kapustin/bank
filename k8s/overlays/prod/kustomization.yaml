@@ -24,3 +24,6 @@ configMapGenerator:
   - name: keycloak-proxy-settings
     literals:
       - KC_PROXY_TRUSTED_ADDRESSES=192.0.2.0/24
+replicas:
+  - name: api-gateway
+    count: 2

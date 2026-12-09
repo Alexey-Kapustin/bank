@@ -6,8 +6,10 @@ import dev.riverbank.auth.dto.PasswordResetRequest;
 import dev.riverbank.auth.dto.RegisterRequest;
 import dev.riverbank.auth.dto.RegisterResponse;
 import dev.riverbank.auth.dto.SessionResponse;
-import dev.riverbank.auth.service.AuthService;
 import dev.riverbank.auth.service.LoginService;
+import dev.riverbank.auth.service.PasswordResetService;
+import dev.riverbank.auth.service.RegistrationService;
+import dev.riverbank.auth.service.SessionService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
@@ -26,8 +28,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
 public class AuthController {
-    private final AuthService service;
     private final LoginService loginService;
+    private final RegistrationService registrationService;
+    private final PasswordResetService passwordResetService;
+    private final SessionService sessionService;
 
     @PostMapping("/login")
     public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
@@ -40,17 +44,17 @@ public class AuthController {
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     public RegisterResponse register(@Valid @RequestBody RegisterRequest request) {
-        return service.register(request);
+        return registrationService.register(request);
     }
 
     @PostMapping("/password-reset")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public void passwordReset(@Valid @RequestBody PasswordResetRequest request) {
-        service.requestPasswordReset(request);
+        passwordResetService.requestPasswordReset(request);
     }
 
     @GetMapping("/me")
     public SessionResponse me(JwtAuthenticationToken user) {
-        return service.me(user);
+        return sessionService.currentSession(user);
     }
 }
