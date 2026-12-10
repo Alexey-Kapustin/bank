@@ -17,11 +17,11 @@ import org.hibernate.proxy.HibernateProxy;
 @NoArgsConstructor
 public class WelcomeGrant {
     @Id
-    @Column(name = "owner_id", nullable = false)
-    private String ownerId;
+    @Column(name = "customer_id", nullable = false)
+    private String customerId;
 
-    public WelcomeGrant(String ownerId) {
-        this.ownerId = ownerId;
+    public WelcomeGrant(String customerId) {
+        this.customerId = customerId;
     }
 
     @Override
@@ -33,7 +33,7 @@ public class WelcomeGrant {
         Class<?> thisClass = this instanceof HibernateProxy proxy
                 ? proxy.getHibernateLazyInitializer().getPersistentClass() : getClass();
         if (thisClass != otherClass) return false;
-        return ownerId != null && Objects.equals(ownerId, ((WelcomeGrant) other).getOwnerId());
+        return customerId != null && Objects.equals(customerId, ((WelcomeGrant) other).getCustomerId());
     }
 
     @Override

@@ -29,7 +29,7 @@ public class AnalyticsService {
 
     @PreAuthorize("hasRole('analyst')")
     public JsonNode report() throws Exception {
-        return json.readTree(query("""
+        return json.reader().with(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).readTree(query("""
                 SELECT toDate(fromUnixTimestamp64Milli(millis), 'UTC') AS day, kind,
                        count() AS operations, sum(amount) AS total
                 FROM default.movements FINAL GROUP BY day, kind ORDER BY day DESC, kind FORMAT JSON

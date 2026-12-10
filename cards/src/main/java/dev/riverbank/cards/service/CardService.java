@@ -1,5 +1,6 @@
 package dev.riverbank.cards.service;
 
+import java.math.BigDecimal;
 import dev.riverbank.cards.client.AccountsClient;
 import dev.riverbank.cards.dto.CardResponse;
 import dev.riverbank.cards.dto.CardSettingsRequest;
@@ -32,7 +33,7 @@ public class CardService {
 
     @Transactional(readOnly = true)
     public List<CardResponse> list(String owner) {
-        return cards.findByOwnerIdOrderById(owner).stream()
+        return cards.findByCustomerIdOrderById(owner).stream()
                 .map(cardMapper::toResponse)
                 .toList();
     }
@@ -44,13 +45,13 @@ public class CardService {
             Rules.require(owned != null && owned.stream().anyMatch(a -> a.id().equals(body.account())),
                     "Счёт недоступен");
             String digits = "%04d".formatted(Math.floorMod(id.hashCode(), 10000));
-            cards.save(new Card(id, owner, body.account(), digits, 500000));
+            cards.save(new Card(id, owner, body.account(), digits, BigDecimal.valueOf(5_000)));
         });
     }
 
     @Transactional
     public void settings(String owner, UUID id, CardSettingsRequest body) {
-        Card card = cards.findByIdAndOwnerId(id, owner).orElse(null);
+        Card card = cards.findByIdAndCustomerId(id, owner).orElse(null);
         Rules.require(card != null, "Карта недоступна");
         card.setBlocked(body.blocked());
         card.setPurchaseLimit(body.limit());
@@ -58,14 +59,14 @@ public class CardService {
 
     @Transactional
     public UUID purchase(String owner, UUID id, UUID key, PurchaseRequest body) {
-        return keys.once(owner, key, id + "/purchase/" + body.amount(), op -> {
+        return keys.once(owner, key, id + "/purchase/" + body.amount().setScale(2).toPlainString(), op -> {
             Card card = cards.lockOwned(id, owner).orElse(null);
             Rules.require(card != null, "Карта недоступна");
             Rules.require(!card.isBlocked(), "Карта заблокирована");
-            Rules.require(body.amount() <= card.getPurchaseLimit(), "Превышен лимит покупки");
+            Rules.require(body.amount().compareTo(card.getPurchaseLimit()) <= 0, "Превышен лимит покупки");
             purchases.save(new Purchase(op, id, body.amount(), "PROCESSING"));
             outbox.append(Movement.COMMANDS, Movement.request(op, id, "PURCHASE", owner,
-                    card.getAccount(), Movement.TREASURY, body.amount()));
+                    card.getAccountId(), Movement.TREASURY, body.amount()));
         });
     }
 

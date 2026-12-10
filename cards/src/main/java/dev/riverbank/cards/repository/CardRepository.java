@@ -11,11 +11,11 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface CardRepository extends JpaRepository<Card, UUID> {
-    List<Card> findByOwnerIdOrderById(String ownerId);
+    List<Card> findByCustomerIdOrderById(String customerId);
 
-    Optional<Card> findByIdAndOwnerId(UUID id, String ownerId);
+    Optional<Card> findByIdAndCustomerId(UUID id, String customerId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select c from Card c where c.id = :id and c.ownerId = :owner")
+    @Query("select c from Card c where c.id = :id and c.customerId = :owner")
     Optional<Card> lockOwned(@Param("id") UUID id, @Param("owner") String owner);
 }

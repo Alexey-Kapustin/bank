@@ -1,6 +1,8 @@
 package dev.riverbank.deposits.service;
 
+import java.math.BigDecimal;
 import dev.riverbank.common.event.Movement;
+import dev.riverbank.common.rules.Interest;
 import dev.riverbank.common.rules.Rules;
 import dev.riverbank.deposits.dto.DepositApplicationRequest;
 import dev.riverbank.deposits.dto.DepositContractResponse;
@@ -30,9 +32,11 @@ public class DepositService {
 
     @Transactional
     public UUID open(String owner, UUID key, DepositApplicationRequest body) {
-        return keys.once(owner, key, body.toString(), id -> {
+        String fingerprint = "DepositApplicationRequest[account=" + body.account()
+                + ", amount=" + body.amount().setScale(2).toPlainString() + "]";
+        return keys.once(owner, key, fingerprint, id -> {
             // Fixed 30-day term, ACT/365, nearest kopeck.
-            long interest = (body.amount() * 12 * 30 + 18250) / 36500;
+            BigDecimal interest = Interest.calculate(body.amount(), 12, 30);
             var due = LocalDate.now(ZoneOffset.UTC).plusDays(30);
             contracts.save(new DepositContract(id, owner, body.account(), body.amount(),
                     interest, due, "OPENING"));
@@ -44,7 +48,7 @@ public class DepositService {
     @Transactional(readOnly = true)
     public List<DepositContractResponse> list(String owner) {
         var today = LocalDate.now(ZoneOffset.UTC);
-        return contracts.findByOwnerIdOrderByCreatedAtDesc(owner).stream()
+        return contracts.findByCustomerIdOrderByCreatedAtDesc(owner).stream()
                 .peek(contract -> contract.setAccrued(accrued(contract, today)))
                 .map(mapper::toResponse)
                 .toList();
@@ -56,13 +60,13 @@ public class DepositService {
             DepositContract contract = contracts.lockOwned(id, owner).orElse(null);
             Rules.require(contract != null, "Договор недоступен");
             Rules.require("ACTIVE".equals(contract.getStatus()), "Договор должен быть активен");
-            long total = LocalDate.now(ZoneOffset.UTC).isBefore(contract.getDueOn())
+            BigDecimal total = LocalDate.now(ZoneOffset.UTC).isBefore(contract.getDueOn())
                     ? contract.getPrincipal()
-                    : contract.getPrincipal() + contract.getInterest();
+                    : contract.getPrincipal().add(contract.getInterest());
             contract.setStatus("CLOSING");
             contract.setLastError(null);
             outbox.append(Movement.COMMANDS, Movement.request(op, id, "DEPOSIT_CLOSE", owner,
-                    Movement.TREASURY, contract.getAccount(), total));
+                    Movement.TREASURY, contract.getAccountId(), total));
         });
     }
 
@@ -101,9 +105,9 @@ public class DepositService {
         });
     }
 
-    private long accrued(DepositContract contract, LocalDate today) {
+    private BigDecimal accrued(DepositContract contract, LocalDate today) {
         long elapsed = ChronoUnit.DAYS.between(contract.getDueOn().minusDays(30), today);
         long days = Math.clamp(elapsed, 0, 30);
-        return (contract.getPrincipal() * 12 * days + 18250) / 36500;
+        return Interest.calculate(contract.getPrincipal(), 12, days);
     }
 }

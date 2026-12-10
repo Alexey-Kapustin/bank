@@ -1,5 +1,6 @@
 package dev.riverbank.deposits.entity;
 
+import java.math.BigDecimal;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -26,17 +27,17 @@ public class DepositContract {
     @Column(name = "id", nullable = false)
     private UUID id;
 
-    @Column(name = "owner_id", nullable = false)
-    private String ownerId;
+    @Column(name = "customer_id", nullable = false)
+    private String customerId;
 
     @Column(name = "account", nullable = false)
-    private UUID account;
+    private UUID accountId;
 
-    @Column(name = "principal", nullable = false)
-    private long principal;
+    @Column(name = "principal", nullable = false, precision = 19, scale = 2)
+    private BigDecimal principal;
 
-    @Column(name = "interest", nullable = false)
-    private long interest;
+    @Column(name = "interest", nullable = false, precision = 19, scale = 2)
+    private BigDecimal interest;
 
     @Column(name = "due_on", nullable = false)
     private LocalDate dueOn;
@@ -51,13 +52,13 @@ public class DepositContract {
     private OffsetDateTime createdAt;
 
     @Transient
-    private long accrued;
+    private BigDecimal accrued;
 
-    public DepositContract(UUID id, String ownerId, UUID account, long principal, long interest,
+    public DepositContract(UUID id, String customerId, UUID accountId, BigDecimal principal, BigDecimal interest,
                            LocalDate dueOn, String status) {
         this.id = id;
-        this.ownerId = ownerId;
-        this.account = account;
+        this.customerId = customerId;
+        this.accountId = accountId;
         this.principal = principal;
         this.interest = interest;
         this.dueOn = dueOn;

@@ -9,10 +9,12 @@ import dev.riverbank.accounts.service.LedgerService;
 import dev.riverbank.accounts.repository.WelcomeGrantRepository;
 import dev.riverbank.accounts.mapper.AccountMapper;
 import dev.riverbank.accounts.mapper.EntryMapper;
+import dev.riverbank.cards.client.AccountSummary;
 import dev.riverbank.cards.repository.CardRepository;
 import dev.riverbank.cards.service.CardService;
 import dev.riverbank.cards.repository.PurchaseRepository;
 import dev.riverbank.cards.dto.CardSettingsRequest;
+import dev.riverbank.cards.dto.IssueCardRequest;
 import dev.riverbank.cards.dto.PurchaseRequest;
 import dev.riverbank.cards.mapper.CardMapper;
 import dev.riverbank.deposits.repository.DepositContractRepository;
@@ -32,20 +34,20 @@ import dev.riverbank.payments.dto.TransferRequest;
 import dev.riverbank.payments.mapper.PaymentMapper;
 import dev.riverbank.platform.Outbox;
 import dev.riverbank.platform.RequestKeys;
-import dev.riverbank.users.repository.UserProfileRepository;
-import dev.riverbank.users.service.UserProfileService;
-import dev.riverbank.users.dto.ProfileUpdateRequest;
-import dev.riverbank.users.mapper.UserProfileMapper;
+import dev.riverbank.customers.repository.CustomerProfileRepository;
+import dev.riverbank.customers.service.CustomerProfileService;
+import dev.riverbank.customers.dto.ProfileUpdateRequest;
+import dev.riverbank.customers.mapper.CustomerProfileMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.function.Supplier;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,11 +62,19 @@ import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+@Testcontainers
 class BankFlowTest {
+    @Container
+    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+
     // Separate databases preserve service boundaries. Tests explicitly deliver persisted messages.
     static class Store implements AutoCloseable {
         final JdbcTemplate db;
@@ -75,17 +85,15 @@ class BankFlowTest {
         final JpaRepositoryFactory repositories;
 
         Store(String service) throws Exception {
-            String url = "jdbc:h2:mem:" + UUID.randomUUID()
-                    + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE";
-            var dataSource = new DriverManagerDataSource(url, "sa", "");
+            String database = "test_" + UUID.randomUUID().toString().replace("-", "");
+            var admin = new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+            new JdbcTemplate(admin).execute("CREATE DATABASE " + database);
+            String url = "jdbc:postgresql://" + postgres.getHost() + ":" + postgres.getMappedPort(5432) + "/" + database;
+            var dataSource = new DriverManagerDataSource(url, postgres.getUsername(), postgres.getPassword());
+            Flyway.configure().dataSource(dataSource)
+                    .locations("filesystem:../" + service + "/src/main/resources/db/migration")
+                    .load().migrate();
             db = new JdbcTemplate(dataSource);
-            for (String file : List.of("platform/src/main/resources/platform.sql",
-                    service + "/src/main/resources/domain.sql")) {
-                String sql = Files.readString(Path.of("..", file))
-                        .replace("timestamptz", "timestamp with time zone")
-                        .replace(" WHERE published_at IS NULL;", ";");
-                for (String statement : sql.split(";")) if (!statement.isBlank()) db.execute(statement);
-            }
 
             var entityManagerFactoryBean = new LocalContainerEntityManagerFactoryBean();
             entityManagerFactoryBean.setDataSource(dataSource);
@@ -190,7 +198,7 @@ class BankFlowTest {
         }
     }
 
-    UUID pay(UUID key, long amount) {
+    UUID pay(UUID key, BigDecimal amount) {
         return payments.in(() -> paymentService.transfer("anna", key, new TransferRequest(anna, boris, amount)));
     }
 
@@ -200,16 +208,16 @@ class BankFlowTest {
         return accounts.message(operation);
     }
 
-    long available(UUID id) {
-        return accounts.db.queryForObject("SELECT balance-reserved FROM accounts WHERE id=?", Long.class, id);
+    BigDecimal available(UUID id) {
+        return accounts.db.queryForObject("SELECT balance-reserved FROM accounts WHERE id=?", BigDecimal.class, id);
     }
 
     @Test
     void repeatedRequestAndRedeliveryHaveOneFinancialEffect() {
         var key = UUID.randomUUID();
-        var id = pay(key, 50000);
-        assertEquals(id, pay(key, 50000));
-        assertThrows(ResponseStatusException.class, () -> pay(key, 51000));
+        var id = pay(key, new BigDecimal("500.10"));
+        assertEquals(id, pay(key, new BigDecimal("500.1")));
+        assertThrows(ResponseStatusException.class, () -> pay(key, new BigDecimal("510.00")));
         assertEquals(1, payments.count("outbox"));
         String result = deliver(payments, id);
         assertEquals(result, deliver(payments, id));
@@ -217,22 +225,25 @@ class BankFlowTest {
             payments.run(() -> paymentService.finish(result));
             notifications.run(() -> notificationService.receive(result));
         }
-        assertEquals(950000, available(anna));
-        assertEquals(1050000, available(boris));
+        assertEquals(new BigDecimal("9499.90"), available(anna));
+        assertEquals(new BigDecimal("10500.10"), available(boris));
         assertEquals(1, notifications.count("notices"));
         assertEquals("COMPLETED", paymentService.list("anna").getFirst().status());
-        assertEquals(950000, accountService.list("anna").getFirst().available());
-        assertEquals(0L, accounts.db.queryForObject("SELECT sum(delta) FROM entries WHERE operation=?", Long.class, id));
-        assertEquals(-50000, accountService.entries("anna", anna).getFirst().delta());
+        assertEquals(new BigDecimal("9499.90"), accountService.list("anna").getFirst().available());
+        assertEquals(new BigDecimal("0.00"), accounts.db.queryForObject("SELECT sum(delta) FROM entries WHERE operation=?", BigDecimal.class, id));
+        assertEquals(new BigDecimal("-500.10"), accountService.entries("anna", anna).getFirst().delta());
     }
 
     @Test
     void profileKeepsTrimmedValuesAndFallsBackToTokenName() throws Exception {
-        try (var users = new Store("users")) {
-            var service = new UserProfileService(users.repository(UserProfileRepository.class),
-                    Mappers.getMapper(UserProfileMapper.class));
+        try (var customers = new Store("customers")) {
+            var service = new CustomerProfileService(customers.repository(CustomerProfileRepository.class),
+                    Mappers.getMapper(CustomerProfileMapper.class));
             assertEquals("anna", service.me("anna", "anna").displayName());
-            users.in(() -> {
+            customers.db.update("INSERT INTO profiles(customer_id,display_name,contact) VALUES(?,?,?)",
+                    "anna", "Старый профиль", "old@example.com");
+            assertEquals("Старый профиль", service.me("anna", "anna").displayName());
+            customers.in(() -> {
                 service.edit("anna", new ProfileUpdateRequest("  Анна  ", " anna@example.com "));
                 return null;
             });
@@ -245,7 +256,7 @@ class BankFlowTest {
     @Test
     void transactionRollbackRemovesBusinessWriteAndOutgoingMessage() {
         assertThrows(IllegalStateException.class, () -> payments.run(() -> {
-            paymentService.transfer("anna", UUID.randomUUID(), new TransferRequest(anna, boris, 500));
+            paymentService.transfer("anna", UUID.randomUUID(), new TransferRequest(anna, boris, new BigDecimal("5.00")));
             throw new IllegalStateException("simulated crash before commit");
         }));
         assertEquals(0, payments.count("payments"));
@@ -255,30 +266,30 @@ class BankFlowTest {
 
     @Test
     void concurrentSpendsCannotOverdraw() throws Exception {
-        var first = pay(UUID.randomUUID(), 700000);
-        var second = pay(UUID.randomUUID(), 700000);
+        var first = pay(UUID.randomUUID(), new BigDecimal("7000.00"));
+        var second = pay(UUID.randomUUID(), new BigDecimal("7000.00"));
         try (var pool = Executors.newFixedThreadPool(2)) {
             var a = pool.submit(() -> accounts.outbox.decode(deliver(payments, first)).status());
             var b = pool.submit(() -> accounts.outbox.decode(deliver(payments, second)).status());
             assertEquals(Set.of("COMPLETED", "INSUFFICIENT_FUNDS"), Set.of(a.get(), b.get()));
         }
-        assertEquals(300000, available(anna));
+        assertEquals(new BigDecimal("3000.00"), available(anna));
     }
 
     @Test
     void anotherCustomersAccountCannotBeDebited() {
         var id = payments.in(() -> paymentService.transfer("boris", UUID.randomUUID(),
-                new TransferRequest(anna, boris, 90000)));
+                new TransferRequest(anna, boris, new BigDecimal("900.00"))));
         assertEquals("INVALID_ACCOUNT", accounts.outbox.decode(deliver(payments, id)).status());
-        assertEquals(1000000, available(anna));
+        assertEquals(new BigDecimal("10000.00"), available(anna));
     }
 
     @Test
     void cancellationReleasesExactlyOneReservation() {
         var id = deposits.in(() -> depositService.open("anna", UUID.randomUUID(),
-                new DepositApplicationRequest(anna, 200000)));
+                new DepositApplicationRequest(anna, new BigDecimal("2000.00"))));
         var reserved = deliver(deposits, id);
-        assertEquals(800000, available(anna));
+        assertEquals(new BigDecimal("8000.00"), available(anna));
         deposits.run(() -> depositService.cancel("anna", id));
         deposits.run(() -> depositService.finish(reserved));
         deposits.run(() -> depositService.finish(reserved));
@@ -286,40 +297,69 @@ class BankFlowTest {
         assertNotNull(release);
         deposits.run(() -> depositService.finish(deliver(deposits, release)));
         assertEquals("CANCELLED", depositService.list("anna").getFirst().status());
-        assertEquals(1000000, available(anna));
+        assertEquals(new BigDecimal("10000.00"), available(anna));
         assertEquals(0, accounts.count("holds"));
     }
 
     @Test
     void activeDepositCanBeClosedEarly() {
         var id = deposits.in(() -> depositService.open("anna", UUID.randomUUID(),
-                new DepositApplicationRequest(anna, 200000)));
+                new DepositApplicationRequest(anna, new BigDecimal("2000.00"))));
         deposits.run(() -> depositService.finish(deliver(deposits, id)));
         var capture = deposits.db.queryForObject("SELECT message_key FROM outbox WHERE message_key<>?", UUID.class, id);
         assertNotNull(capture);
         deposits.run(() -> depositService.finish(deliver(deposits, capture)));
-        assertEquals(800000, available(anna));
+        assertEquals(new BigDecimal("8000.00"), available(anna));
         var close = deposits.in(() -> depositService.close("anna", id, UUID.randomUUID()));
         deposits.run(() -> depositService.finish(deliver(deposits, close)));
         assertEquals("CLOSED", depositService.list("anna").getFirst().status());
-        assertEquals(1000000, available(anna));
+        assertEquals(new BigDecimal("10000.00"), available(anna));
+    }
+
+    @Test
+    void cardPurchaseDebitsOnlyTheSelectedAccount() {
+        var secondAccount = accounts.in(() -> accountService.open("anna", UUID.randomUUID()));
+        var transfer = payments.in(() -> paymentService.transfer("anna", UUID.randomUUID(),
+                new TransferRequest(anna, secondAccount, new BigDecimal("100.00"))));
+        deliver(payments, transfer);
+
+        var service = new CardService(cards.repository(CardRepository.class), cards.repository(PurchaseRepository.class),
+                cards.keys, cards.outbox, bearer -> accountService.list("anna").stream()
+                .map(account -> new AccountSummary(account.id(), account.ownerId(), account.balance(),
+                        account.reserved(), account.available()))
+                .toList(), Mappers.getMapper(CardMapper.class));
+
+        assertThrows(ResponseStatusException.class, () -> cards.in(() ->
+                service.issue("anna", "Bearer test", UUID.randomUUID(), new IssueCardRequest(boris))));
+        var card = cards.in(() ->
+                service.issue("anna", "Bearer test", UUID.randomUUID(), new IssueCardRequest(secondAccount)));
+        assertEquals(secondAccount, service.list("anna").getFirst().account());
+
+        var purchase = cards.in(() ->
+                service.purchase("anna", card, UUID.randomUUID(), new PurchaseRequest(new BigDecimal("9.00"))));
+        cards.run(() -> service.finish(deliver(cards, purchase)));
+
+        assertEquals(new BigDecimal("9900.00"), available(anna));
+        assertEquals(new BigDecimal("91.00"), available(secondAccount));
+        assertEquals("COMPLETED", cards.db.queryForObject("SELECT status FROM purchases WHERE id=?",
+                String.class, purchase));
     }
 
     @Test
     void blockedCardAndPerPurchaseLimitAreEnforcedBeforePosting() {
         var card = UUID.randomUUID();
-        cards.db.update("INSERT INTO cards(id,owner_id,account,last_four,purchase_limit) VALUES(?,?,?,?,?)",
-                card, "anna", anna, "1234", 10000);
+        cards.db.update("INSERT INTO cards(id,customer_id,account,last_four,purchase_limit) VALUES(?,?,?,?,?)",
+                card, "anna", anna, "1234", new BigDecimal("100.00"));
         assertThrows(ResponseStatusException.class, () -> cards.in(() ->
-                cardService.purchase("anna", card, UUID.randomUUID(), new PurchaseRequest(10001))));
-        cards.run(() -> cardService.settings("anna", card, new CardSettingsRequest(true, 10000)));
+                cardService.purchase("anna", card, UUID.randomUUID(), new PurchaseRequest(new BigDecimal("100.01")))));
+        cards.run(() -> cardService.settings("anna", card, new CardSettingsRequest(true, new BigDecimal("100.00"))));
         assertThrows(ResponseStatusException.class, () -> cards.in(() ->
-                cardService.purchase("anna", card, UUID.randomUUID(), new PurchaseRequest(900))));
+                cardService.purchase("anna", card, UUID.randomUUID(), new PurchaseRequest(new BigDecimal("9.00")))));
         assertEquals(0, cards.count("outbox"));
-        cards.run(() -> cardService.settings("anna", card, new CardSettingsRequest(false, 10000)));
-        var operation = cards.in(() -> cardService.purchase("anna", card, UUID.randomUUID(), new PurchaseRequest(900)));
+        cards.run(() -> cardService.settings("anna", card, new CardSettingsRequest(false, new BigDecimal("100.00"))));
+        var operation = cards.in(() -> cardService.purchase("anna", card, UUID.randomUUID(), new PurchaseRequest(new BigDecimal("9.00"))));
         cards.run(() -> cardService.finish(deliver(cards, operation)));
-        assertEquals(999100, available(anna));
+        assertEquals(new BigDecimal("9991.00"), available(anna));
         assertEquals("COMPLETED", cards.db.queryForObject("SELECT status FROM purchases WHERE id=?",
                 String.class, operation));
     }
@@ -327,12 +367,12 @@ class BankFlowTest {
     @Test
     void loanRepaymentIncludesAgreedInterest() {
         var id = loans.in(() -> loanService.open("anna", UUID.randomUUID(),
-                new LoanApplicationRequest(anna, 100000)));
+                new LoanApplicationRequest(anna, new BigDecimal("1000.00"))));
         loans.run(() -> loanService.finish(deliver(loans, id)));
-        assertEquals(1100000, available(anna));
+        assertEquals(new BigDecimal("11000.00"), available(anna));
         var repay = loans.in(() -> loanService.close("anna", id, UUID.randomUUID()));
         loans.run(() -> loanService.finish(deliver(loans, repay)));
         assertEquals("CLOSED", loanService.list("anna").getFirst().status());
-        assertEquals(998027, available(anna));
+        assertEquals(new BigDecimal("9980.27"), available(anna));
     }
 }

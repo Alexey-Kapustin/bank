@@ -2,9 +2,10 @@ package dev.riverbank.flow;
 
 import dev.riverbank.payments.dto.TransferRequest;
 import dev.riverbank.common.event.Movement;
-import dev.riverbank.users.dto.ProfileUpdateRequest;
+import dev.riverbank.customers.dto.ProfileUpdateRequest;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
+import java.math.BigDecimal;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -18,7 +19,7 @@ class ValidationTest {
 
     @Test
     void transferRejectsTreasuryAndZeroAmount() {
-        var request = new TransferRequest(Movement.TREASURY, UUID.randomUUID(), 0);
+        var request = new TransferRequest(Movement.TREASURY, UUID.randomUUID(), BigDecimal.ZERO);
         assertEquals(Set.of("source", "amount"), fields(request));
     }
 
@@ -30,8 +31,17 @@ class ValidationTest {
 
     @Test
     void validTransferPasses() {
-        var request = new TransferRequest(UUID.randomUUID(), UUID.randomUUID(), 50000);
+        var request = new TransferRequest(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("0.01"));
         assertTrue(validator.validate(request).isEmpty());
+    }
+
+    @Test
+    void rejectsMissingAmountAndFractionsOfAMinorUnit() {
+        var source = UUID.randomUUID();
+        var target = UUID.randomUUID();
+        assertEquals(Set.of("amount"), fields(new TransferRequest(source, target, null)));
+        assertEquals(Set.of("amount"), fields(new TransferRequest(source, target, new BigDecimal("1.001"))));
+        assertEquals(Set.of("amount"), fields(new TransferRequest(source, target, new BigDecimal("1000000.01"))));
     }
 
     private Set<String> fields(Object request) {

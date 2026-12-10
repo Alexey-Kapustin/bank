@@ -129,13 +129,18 @@ services:
       elasticsearch:
         condition: service_healthy
     restart: on-failure
-  users:
+  customers:
+    networks:
+      default:
+        aliases: [users]
     image: riverbank-api:local
     environment:
       <<: *application-environment
-      SERVICE: users
-      KEYCLOAK_URL: http://keycloak:8080
-      KEYCLOAK_CLIENT_SECRET: river-auth-secret
+      SERVICE: customers
+      DB_URL: ${CUSTOMERS_DB_URL:-jdbc:postgresql://postgres:5432/customers}
+      DB_USER: ${CUSTOMERS_DB_USER:-customers}
+      DB_PASSWORD: ${CUSTOMERS_DB_PASSWORD:-demo-customers}
+      DB_POOL_MAX_SIZE: ${CUSTOMERS_DB_POOL_MAX_SIZE:-${DB_POOL_MAX_SIZE:-5}}
     restart: on-failure
     depends_on:
       postgres:
@@ -151,6 +156,10 @@ services:
     environment:
       <<: *application-environment
       SERVICE: accounts
+      DB_URL: ${ACCOUNTS_DB_URL:-jdbc:postgresql://postgres:5432/accounts}
+      DB_USER: ${ACCOUNTS_DB_USER:-accounts}
+      DB_PASSWORD: ${ACCOUNTS_DB_PASSWORD:-demo-accounts}
+      DB_POOL_MAX_SIZE: ${ACCOUNTS_DB_POOL_MAX_SIZE:-${DB_POOL_MAX_SIZE:-5}}
     restart: on-failure
     depends_on:
       postgres:
@@ -163,6 +172,10 @@ services:
     environment:
       <<: *application-environment
       SERVICE: payments
+      DB_URL: ${PAYMENTS_DB_URL:-jdbc:postgresql://postgres:5432/payments}
+      DB_USER: ${PAYMENTS_DB_USER:-payments}
+      DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:-demo-payments}
+      DB_POOL_MAX_SIZE: ${PAYMENTS_DB_POOL_MAX_SIZE:-${DB_POOL_MAX_SIZE:-5}}
     restart: on-failure
     depends_on:
       postgres:
@@ -177,6 +190,10 @@ services:
     environment:
       <<: *application-environment
       SERVICE: cards
+      DB_URL: ${CARDS_DB_URL:-jdbc:postgresql://postgres:5432/cards}
+      DB_USER: ${CARDS_DB_USER:-cards}
+      DB_PASSWORD: ${CARDS_DB_PASSWORD:-demo-cards}
+      DB_POOL_MAX_SIZE: ${CARDS_DB_POOL_MAX_SIZE:-${DB_POOL_MAX_SIZE:-5}}
       ACCOUNTS_URL: http://accounts:8080
     restart: on-failure
     depends_on:
@@ -192,6 +209,10 @@ services:
     environment:
       <<: *application-environment
       SERVICE: loans
+      DB_URL: ${LOANS_DB_URL:-jdbc:postgresql://postgres:5432/loans}
+      DB_USER: ${LOANS_DB_USER:-loans}
+      DB_PASSWORD: ${LOANS_DB_PASSWORD:-demo-loans}
+      DB_POOL_MAX_SIZE: ${LOANS_DB_POOL_MAX_SIZE:-${DB_POOL_MAX_SIZE:-5}}
     restart: on-failure
     depends_on:
       postgres:
@@ -206,6 +227,10 @@ services:
     environment:
       <<: *application-environment
       SERVICE: deposits
+      DB_URL: ${DEPOSITS_DB_URL:-jdbc:postgresql://postgres:5432/deposits}
+      DB_USER: ${DEPOSITS_DB_USER:-deposits}
+      DB_PASSWORD: ${DEPOSITS_DB_PASSWORD:-demo-deposits}
+      DB_POOL_MAX_SIZE: ${DEPOSITS_DB_POOL_MAX_SIZE:-${DB_POOL_MAX_SIZE:-5}}
     restart: on-failure
     depends_on:
       postgres:
@@ -220,6 +245,10 @@ services:
     environment:
       <<: *application-environment
       SERVICE: notifications
+      DB_URL: ${NOTIFICATIONS_DB_URL:-jdbc:postgresql://postgres:5432/notifications}
+      DB_USER: ${NOTIFICATIONS_DB_USER:-notifications}
+      DB_PASSWORD: ${NOTIFICATIONS_DB_PASSWORD:-demo-notifications}
+      DB_POOL_MAX_SIZE: ${NOTIFICATIONS_DB_POOL_MAX_SIZE:-${DB_POOL_MAX_SIZE:-5}}
     restart: on-failure
     depends_on:
       postgres:
@@ -234,6 +263,9 @@ services:
     environment:
       <<: *application-environment
       SERVICE: analytics
+      CLICKHOUSE_URL: ${ANALYTICS_CLICKHOUSE_URL:-http://clickhouse:8123}
+      CLICKHOUSE_USER: ${ANALYTICS_CLICKHOUSE_USER:-river}
+      CLICKHOUSE_PASSWORD: ${ANALYTICS_CLICKHOUSE_PASSWORD:-demo-clickhouse}
     restart: on-failure
     depends_on:
       postgres:
@@ -268,6 +300,7 @@ services:
       target: gateway
     environment:
       <<: *application-environment
+      CUSTOMERS_URL: ${CUSTOMERS_URL:-${USERS_URL:-http://customers:8080}}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173}
       API_RATE_LIMIT_PER_SECOND: ${API_RATE_LIMIT_PER_SECOND:-20}
       API_RATE_LIMIT_BURST: ${API_RATE_LIMIT_BURST:-40}

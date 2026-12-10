@@ -26,7 +26,9 @@ public class PaymentService {
     @Transactional
     public UUID transfer(String owner, UUID key, TransferRequest body) {
         Rules.require(!body.source().equals(body.target()), "Счета должны различаться");
-        return keys.once(owner, key, body.toString(), id -> {
+        String fingerprint = "TransferRequest[source=" + body.source() + ", target=" + body.target()
+                + ", amount=" + body.amount().setScale(2).toPlainString() + "]";
+        return keys.once(owner, key, fingerprint, id -> {
             payments.save(new Payment(id, owner, body.source(), body.target(), body.amount(), "PROCESSING"));
             outbox.append(Movement.COMMANDS, Movement.request(id, id, "TRANSFER", owner,
                     body.source(), body.target(), body.amount()));
@@ -35,7 +37,7 @@ public class PaymentService {
 
     @Transactional(readOnly = true)
     public List<PaymentResponse> list(String owner) {
-        return payments.findByOwnerIdOrderByCreatedAtDesc(owner).stream()
+        return payments.findByCustomerIdOrderByCreatedAtDesc(owner).stream()
                 .map(mapper::toResponse)
                 .toList();
     }

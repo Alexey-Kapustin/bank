@@ -7,5 +7,5 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface EntryRepository extends JpaRepository<Entry, EntryId> {
-    List<Entry> findTop100ByAccountOrderByCreatedAtDesc(UUID account);
+    List<Entry> findTop100ByAccountIdOrderByCreatedAtDesc(UUID accountId);
 }

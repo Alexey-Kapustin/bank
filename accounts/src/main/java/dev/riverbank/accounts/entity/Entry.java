@@ -1,5 +1,6 @@
 package dev.riverbank.accounts.entity;
 
+import java.math.BigDecimal;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -28,10 +29,10 @@ public class Entry {
 
     @Id
     @Column(name = "account", nullable = false)
-    private UUID account;
+    private UUID accountId;
 
-    @Column(name = "delta", nullable = false)
-    private long delta;
+    @Column(name = "delta", nullable = false, precision = 19, scale = 2)
+    private BigDecimal delta;
 
     @Column(name = "kind", nullable = false)
     private String kind;
@@ -39,9 +40,9 @@ public class Entry {
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 
-    public Entry(UUID operation, UUID account, long delta, String kind) {
+    public Entry(UUID operation, UUID accountId, BigDecimal delta, String kind) {
         this.operation = operation;
-        this.account = account;
+        this.accountId = accountId;
         this.delta = delta;
         this.kind = kind;
     }
@@ -56,13 +57,13 @@ public class Entry {
                 ? proxy.getHibernateLazyInitializer().getPersistentClass() : getClass();
         if (thisClass != otherClass) return false;
         Entry entry = (Entry) other;
-        return Objects.equals(operation, entry.getOperation()) && Objects.equals(account, entry.getAccount());
+        return Objects.equals(operation, entry.getOperation()) && Objects.equals(accountId, entry.getAccountId());
     }
 
     @Override
     public final int hashCode() {
         return this instanceof HibernateProxy proxy
                 ? proxy.getHibernateLazyInitializer().getPersistentClass().hashCode()
-                : Objects.hash(operation, account);
+                : Objects.hash(operation, accountId);
     }
 }

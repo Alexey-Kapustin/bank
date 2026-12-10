@@ -30,7 +30,7 @@ secretGenerator:
   - name: riverbank-credentials
     literals:
       - POSTGRES_BOOTSTRAP_PASSWORD=demo-bootstrap
-      - USERS_DB_PASSWORD=demo-users
+      - CUSTOMERS_DB_PASSWORD=demo-customers
       - ACCOUNTS_DB_PASSWORD=demo-accounts
       - PAYMENTS_DB_PASSWORD=demo-payments
       - CARDS_DB_PASSWORD=demo-cards

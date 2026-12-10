@@ -51,13 +51,15 @@ public class {application} {{
     )
     resources = module / "src/main/resources"
     resources.mkdir(parents=True)
+    migrations = resources / "db/migration"
+    migrations.mkdir(parents=True)
+    (migrations / "V1__initial_schema.sql").write_text("-- Initial service schema.\n", encoding="utf-8")
     (resources / "application.properties").write_text(
         f"""spring.application.name={name}
 spring.config.import=classpath:bank.properties
 spring.datasource.url=${{DB_URL:jdbc:postgresql://postgres:5432/{name}}}
-spring.datasource.username={name}
+spring.datasource.username=${{DB_USER:{name}}}
 spring.datasource.password=${{DB_PASSWORD}}
-spring.sql.init.mode=never
 """,
         encoding="utf-8",
     )

@@ -37,6 +37,9 @@ configure(bankingServices.map { project(":$it") }) {
     dependencies {
         "implementation"(project(":common"))
         "implementation"(project(":platform"))
+        if (file("src/main/resources/db/migration").isDirectory) {
+            "runtimeOnly"("org.flywaydb:flyway-core")
+        }
         "compileOnly"("org.projectlombok:lombok")
         "annotationProcessor"("org.projectlombok:lombok:1.18.30")
         "implementation"("org.mapstruct:mapstruct:$mapstructVersion")

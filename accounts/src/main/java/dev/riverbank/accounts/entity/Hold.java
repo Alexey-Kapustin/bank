@@ -1,5 +1,6 @@
 package dev.riverbank.accounts.entity;
 
+import java.math.BigDecimal;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -24,14 +25,14 @@ public class Hold {
     private UUID product;
 
     @Column(name = "account", nullable = false)
-    private UUID account;
+    private UUID accountId;
 
-    @Column(name = "amount", nullable = false)
-    private long amount;
+    @Column(name = "amount", nullable = false, precision = 19, scale = 2)
+    private BigDecimal amount;
 
-    public Hold(UUID product, UUID account, long amount) {
+    public Hold(UUID product, UUID accountId, BigDecimal amount) {
         this.product = product;
-        this.account = account;
+        this.accountId = accountId;
         this.amount = amount;
     }
 

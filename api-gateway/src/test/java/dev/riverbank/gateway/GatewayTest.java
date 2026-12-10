@@ -94,7 +94,7 @@ class GatewayTest {
         });
         properties.add("JWKS", () -> jwks);
         properties.add("ISSUER", () -> ISSUER);
-        for (String service : List.of("auth", "users", "accounts", "payments", "cards", "loans", "deposits", "notifications", "analytics")) {
+        for (String service : List.of("auth", "customers", "accounts", "payments", "cards", "loans", "deposits", "notifications", "analytics")) {
             String address = serve(exchange -> {
                 if (exchange.getRequestMethod().equals("POST")) {
                     var headers = exchange.getRequestHeaders();
@@ -131,7 +131,7 @@ class GatewayTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"auth", "users", "accounts", "payments", "cards", "loans", "deposits", "notifications", "analytics"})
+    @ValueSource(strings = {"auth", "customers", "accounts", "payments", "cards", "loans", "deposits", "notifications", "analytics"})
     void forwardsCollectionAndSubpath(String service) throws Exception {
         var bearer = "Bearer " + jwt(ISSUER, "river-api");
         for (String suffix : List.of("", "/one?limit=3")) {
@@ -180,16 +180,25 @@ class GatewayTest {
     }
 
     @Test
-    void forwardsAdminUsersAndLegacyPathsToUsersService() throws Exception {
+    void forwardsAdminUsersAndLegacyPathsToAuth() throws Exception {
         String bearer = "Bearer " + jwt(ISSUER, "river-api");
         for (String base : List.of("/api/admin/users", "/api/auth/users")) {
             assertEquals(401, send(request(base)).statusCode());
             for (String suffix : List.of("?first=1&max=3", "/user-1")) {
                 var result = send(request(base + suffix).header("Authorization", bearer));
                 assertEquals(200, result.statusCode());
-                assertEquals("users /api/admin/users" + suffix, result.body());
+                assertEquals("auth /api/admin/users" + suffix, result.body());
             }
         }
+    }
+
+    @Test
+    void exposesProfileOnlyUnderCustomers() throws Exception {
+        String bearer = "Bearer " + jwt(ISSUER, "river-api");
+        var profile = send(request("/api/customers/me").header("Authorization", bearer));
+        assertEquals(200, profile.statusCode());
+        assertEquals("customers /api/customers/me", profile.body());
+        assertEquals(404, send(request("/api/users/me").header("Authorization", bearer)).statusCode());
     }
 
     @Test
@@ -246,6 +255,11 @@ class GatewayTest {
         var config = send(request("/v3/api-docs/swagger-config"));
         assertEquals(200, config.statusCode());
         assertTrue(config.body().contains("/v3/api-docs/accounts"));
+        for (String alias : List.of("customers", "users")) {
+            var profileDocs = send(request("/v3/api-docs/" + alias));
+            assertEquals(200, profileDocs.statusCode());
+            assertEquals("customers /v3/api-docs", profileDocs.body());
+        }
         var response = send(request("/v3/api-docs/accounts"));
         assertEquals(200, response.statusCode());
         assertEquals("accounts /v3/api-docs", response.body());

@@ -12,10 +12,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface DepositContractRepository extends JpaRepository<DepositContract, UUID> {
-    List<DepositContract> findByOwnerIdOrderByCreatedAtDesc(String ownerId);
+    List<DepositContract> findByCustomerIdOrderByCreatedAtDesc(String customerId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select c from DepositContract c where c.id = :id and c.ownerId = :owner")
+    @Query("select c from DepositContract c where c.id = :id and c.customerId = :owner")
     Optional<DepositContract> lockOwned(@Param("id") UUID id, @Param("owner") String owner);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -25,7 +25,7 @@ public interface DepositContractRepository extends JpaRepository<DepositContract
     @Modifying
     @Query("""
             update DepositContract c set c.status = 'CANCEL_REQUESTED'
-            where c.id = :id and c.ownerId = :owner and c.status in ('OPENING', 'CANCEL_REQUESTED')
+            where c.id = :id and c.customerId = :owner and c.status in ('OPENING', 'CANCEL_REQUESTED')
             """)
     int requestCancel(@Param("id") UUID id, @Param("owner") String owner);
 }

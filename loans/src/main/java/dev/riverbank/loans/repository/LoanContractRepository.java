@@ -11,9 +11,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface LoanContractRepository extends JpaRepository<LoanContract, UUID> {
-    List<LoanContract> findByOwnerIdOrderByCreatedAtDesc(String ownerId);
+    List<LoanContract> findByCustomerIdOrderByCreatedAtDesc(String customerId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select c from LoanContract c where c.id = :id and c.ownerId = :owner")
+    @Query("select c from LoanContract c where c.id = :id and c.customerId = :owner")
     Optional<LoanContract> lockOwned(@Param("id") UUID id, @Param("owner") String owner);
 }

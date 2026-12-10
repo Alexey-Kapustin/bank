@@ -12,22 +12,22 @@ import lombok.Setter;
 @NoArgsConstructor
 public class EntryId implements Serializable {
     private UUID operation;
-    private UUID account;
+    private UUID accountId;
 
-    public EntryId(UUID operation, UUID account) {
+    public EntryId(UUID operation, UUID accountId) {
         this.operation = operation;
-        this.account = account;
+        this.accountId = accountId;
     }
 
     @Override
     public boolean equals(Object other) {
         if (this == other) return true;
         if (!(other instanceof EntryId entryId)) return false;
-        return Objects.equals(operation, entryId.operation) && Objects.equals(account, entryId.account);
+        return Objects.equals(operation, entryId.operation) && Objects.equals(accountId, entryId.accountId);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(operation, account);
+        return Objects.hash(operation, accountId);
     }
 }

@@ -1,7 +1,7 @@
-CREATE USER users PASSWORD 'demo-users';
-CREATE DATABASE users OWNER users;
-REVOKE CONNECT ON DATABASE users FROM PUBLIC;
-GRANT CONNECT ON DATABASE users TO users;
+CREATE USER customers PASSWORD 'demo-customers';
+CREATE DATABASE customers OWNER customers;
+REVOKE CONNECT ON DATABASE customers FROM PUBLIC;
+GRANT CONNECT ON DATABASE customers TO customers;
 
 CREATE USER accounts PASSWORD 'demo-accounts';
 CREATE DATABASE accounts OWNER accounts;

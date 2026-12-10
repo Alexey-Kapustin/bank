@@ -9,7 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface PaymentRepository extends JpaRepository<Payment, UUID> {
-    List<Payment> findByOwnerIdOrderByCreatedAtDesc(String ownerId);
+    List<Payment> findByCustomerIdOrderByCreatedAtDesc(String customerId);
 
     @Modifying
     @Query("update Payment p set p.status = :status where p.id = :id and p.status = 'PROCESSING'")

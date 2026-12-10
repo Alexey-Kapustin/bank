@@ -1,5 +1,6 @@
 package dev.riverbank.cards.entity;
 
+import java.math.BigDecimal;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -23,11 +24,11 @@ public class Card {
     @Column(name = "id", nullable = false)
     private UUID id;
 
-    @Column(name = "owner_id", nullable = false)
-    private String ownerId;
+    @Column(name = "customer_id", nullable = false)
+    private String customerId;
 
     @Column(name = "account", nullable = false)
-    private UUID account;
+    private UUID accountId;
 
     @Column(name = "last_four", nullable = false)
     private String lastFour;
@@ -35,13 +36,13 @@ public class Card {
     @Column(name = "blocked", nullable = false)
     private boolean blocked;
 
-    @Column(name = "purchase_limit", nullable = false)
-    private long purchaseLimit;
+    @Column(name = "purchase_limit", nullable = false, precision = 19, scale = 2)
+    private BigDecimal purchaseLimit;
 
-    public Card(UUID id, String ownerId, UUID account, String lastFour, long purchaseLimit) {
+    public Card(UUID id, String customerId, UUID accountId, String lastFour, BigDecimal purchaseLimit) {
         this.id = id;
-        this.ownerId = ownerId;
-        this.account = account;
+        this.customerId = customerId;
+        this.accountId = accountId;
         this.lastFour = lastFour;
         this.purchaseLimit = purchaseLimit;
     }

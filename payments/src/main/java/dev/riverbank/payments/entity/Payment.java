@@ -1,5 +1,6 @@
 package dev.riverbank.payments.entity;
 
+import java.math.BigDecimal;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -24,8 +25,8 @@ public class Payment {
     @Column(name = "id", nullable = false)
     private UUID id;
 
-    @Column(name = "owner_id", nullable = false)
-    private String ownerId;
+    @Column(name = "customer_id", nullable = false)
+    private String customerId;
 
     @Column(name = "source", nullable = false)
     private UUID source;
@@ -33,8 +34,8 @@ public class Payment {
     @Column(name = "target", nullable = false)
     private UUID target;
 
-    @Column(name = "amount", nullable = false)
-    private long amount;
+    @Column(name = "amount", nullable = false, precision = 19, scale = 2)
+    private BigDecimal amount;
 
     @Column(name = "status", nullable = false)
     private String status;
@@ -42,9 +43,9 @@ public class Payment {
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 
-    public Payment(UUID id, String ownerId, UUID source, UUID target, long amount, String status) {
+    public Payment(UUID id, String customerId, UUID source, UUID target, BigDecimal amount, String status) {
         this.id = id;
-        this.ownerId = ownerId;
+        this.customerId = customerId;
         this.source = source;
         this.target = target;
         this.amount = amount;

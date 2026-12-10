@@ -1,8 +1,9 @@
 package dev.riverbank.accounts.service;
 
+import java.math.BigDecimal;
 import dev.riverbank.accounts.dto.AccountResponse;
 import dev.riverbank.accounts.dto.EntryResponse;
-import dev.riverbank.accounts.entity.Account;
+import dev.riverbank.accounts.entity.BankAccount;
 import dev.riverbank.accounts.exception.WelcomeGrantException;
 import dev.riverbank.accounts.mapper.AccountMapper;
 import dev.riverbank.accounts.mapper.EntryMapper;
@@ -30,7 +31,7 @@ public class AccountService {
 
     @Transactional(readOnly = true)
     public List<AccountResponse> list(String owner) {
-        return accounts.findByOwnerIdOrderById(owner).stream()
+        return accounts.findByCustomerIdOrderById(owner).stream()
                 .map(accountMapper::toResponse)
                 .toList();
     }
@@ -38,10 +39,10 @@ public class AccountService {
     @Transactional
     public UUID open(String owner, UUID key) {
         return keys.once(owner, key, "open-account", id -> {
-            accounts.save(new Account(id, owner));
+            accounts.save(new BankAccount(id, owner));
             if (grants.insertIfAbsent(owner) == 1) {
                 var welcome = Movement.request(UUID.randomUUID(), id, "WELCOME", owner,
-                        Movement.TREASURY, id, 1_000_000);
+                        Movement.TREASURY, id, BigDecimal.valueOf(10_000));
                 if (!ledger.apply(welcome).equals("COMPLETED")) {
                     throw new WelcomeGrantException();
                 }
@@ -51,8 +52,8 @@ public class AccountService {
 
     @Transactional(readOnly = true)
     public List<EntryResponse> entries(String owner, UUID accountId) {
-        if (accounts.findByIdAndOwnerId(accountId, owner).isEmpty()) return List.of();
-        return entries.findTop100ByAccountOrderByCreatedAtDesc(accountId).stream()
+        if (accounts.findByIdAndCustomerId(accountId, owner).isEmpty()) return List.of();
+        return entries.findTop100ByAccountIdOrderByCreatedAtDesc(accountId).stream()
                 .map(entryMapper::toResponse)
                 .toList();
     }

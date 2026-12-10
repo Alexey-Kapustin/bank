@@ -1,5 +1,6 @@
 package dev.riverbank.notifications.entity;
 
+import java.math.BigDecimal;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -24,14 +25,14 @@ public class Notice {
     @Column(name = "operation", nullable = false)
     private UUID operation;
 
-    @Column(name = "owner_id", nullable = false)
+    @Column(name = "customer_id", nullable = false)
     private String ownerId;
 
     @Column(name = "kind", nullable = false)
     private String kind;
 
-    @Column(name = "amount", nullable = false)
-    private long amount;
+    @Column(name = "amount", nullable = false, precision = 19, scale = 2)
+    private BigDecimal amount;
 
     @Column(name = "status", nullable = false)
     private String status;

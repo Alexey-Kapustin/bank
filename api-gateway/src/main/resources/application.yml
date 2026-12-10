@@ -40,7 +40,7 @@ spring:
                     redis-rate-limiter.burstCapacity: ${AUTH_RATE_LIMIT_BURST:10}
             - id: legacy-admin-users
               order: -1
-              uri: ${USERS_URL:http://users:8080}
+              uri: ${AUTH_URL:http://auth:8080}
               predicates:
                 - Path=/api/auth/users,/api/auth/users/**
               filters:
@@ -55,13 +55,13 @@ spring:
             - id: auth
               uri: ${AUTH_URL:http://auth:8080}
               predicates:
-                - Path=/api/auth,/api/auth/**,/v3/api-docs/auth
+                - Path=/api/auth,/api/auth/**,/api/admin/users,/api/admin/users/**,/v3/api-docs/auth
               filters:
                 - *api-rate-limit
-            - id: users
-              uri: ${USERS_URL:http://users:8080}
+            - id: customers
+              uri: ${CUSTOMERS_URL:${USERS_URL:http://customers:8080}}
               predicates:
-                - Path=/api/users,/api/users/**,/api/admin/users,/api/admin/users/**,/v3/api-docs/users
+                - Path=/api/customers,/api/customers/**,/v3/api-docs/customers,/v3/api-docs/users
               filters:
                 - *api-rate-limit
             - id: accounts
@@ -115,8 +115,8 @@ springdoc:
     urls:
       - name: auth
         url: /v3/api-docs/auth
-      - name: users
-        url: /v3/api-docs/users
+      - name: customers
+        url: /v3/api-docs/customers
       - name: accounts
         url: /v3/api-docs/accounts
       - name: payments

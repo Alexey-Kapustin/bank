@@ -353,7 +353,18 @@ items:
       name: users
     spec:
       selector:
-        app: users
+        app: customers
+      ports:
+        - port: 8080
+          targetPort: 8080
+          name: main
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: customers
+    spec:
+      selector:
+        app: customers
       ports:
         - port: 8080
           targetPort: 8080
@@ -361,22 +372,22 @@ items:
   - apiVersion: apps/v1
     kind: Deployment
     metadata:
-      name: users
+      name: customers
     spec:
       replicas: 1
       strategy:
         type: Recreate
       selector:
         matchLabels:
-          app: users
+          app: customers
       template:
         metadata:
           labels:
-            app: users
+            app: customers
         spec:
           enableServiceLinks: false
           containers:
-            - name: users
+            - name: customers
               image: riverbank-api:local
               imagePullPolicy: IfNotPresent
               envFrom:
@@ -384,19 +395,12 @@ items:
                     name: application-settings
               env:
                 - name: SERVICE
-                  value: users
-                - name: DB_PASSWORD
+                  value: customers
+                - name: CUSTOMERS_DB_PASSWORD
                   valueFrom:
                     secretKeyRef:
                       name: riverbank-credentials
-                      key: USERS_DB_PASSWORD
-                - name: KEYCLOAK_URL
-                  value: http://keycloak:8080
-                - name: KEYCLOAK_CLIENT_SECRET
-                  valueFrom:
-                    secretKeyRef:
-                      name: riverbank-credentials
-                      key: KEYCLOAK_CLIENT_SECRET
+                      key: CUSTOMERS_DB_PASSWORD
                 - name: JAVA_TOOL_OPTIONS
                   value: "-Xms40m -Xmx192m"
               ports:

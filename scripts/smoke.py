@@ -130,10 +130,10 @@ def account(bearer):
 def smoke():
     sender, recipient = token("anna"), token("boris")
     source, target = account(sender), account(recipient)
-    if source["available"] < 100:
+    if source["available"] < 1:
         raise RuntimeError("Anna needs at least one test ruble")
     key = str(uuid.uuid4())
-    body = dict(source=source["id"], target=target["id"], amount=100)
+    body = dict(source=source["id"], target=target["id"], amount=1)
     operation = api(sender, "payments", "POST", body, key)
     assert api(sender, "payments", "POST", body, key) == operation
     for _ in range(90):
@@ -145,7 +145,7 @@ def smoke():
         time.sleep(1)
     else:
         raise RuntimeError("No final payment result in 90 seconds")
-    for bearer, item, expected in [(sender, source, -100), (recipient, target, 100)]:
+    for bearer, item, expected in [(sender, source, -1), (recipient, target, 1)]:
         entries = api(bearer, "accounts/" + item["id"] + "/entries")
         assert [e["delta"] for e in entries if e["operation"] == operation] == [expected]
     print("OK · Keycloak, перевод, повтор HTTP-запроса, две проводки · " + operation)

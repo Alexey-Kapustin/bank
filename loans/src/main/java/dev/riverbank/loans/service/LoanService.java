@@ -1,6 +1,8 @@
 package dev.riverbank.loans.service;
 
+import java.math.BigDecimal;
 import dev.riverbank.common.event.Movement;
+import dev.riverbank.common.rules.Interest;
 import dev.riverbank.common.rules.Rules;
 import dev.riverbank.loans.dto.LoanApplicationRequest;
 import dev.riverbank.loans.dto.LoanContractResponse;
@@ -29,11 +31,13 @@ public class LoanService {
 
     @Transactional
     public UUID open(String owner, UUID key, LoanApplicationRequest body) {
-        return keys.once(owner, key, body.toString(), id -> {
+        String fingerprint = "LoanApplicationRequest[account=" + body.account()
+                + ", amount=" + body.amount().setScale(2).toPlainString() + "]";
+        return keys.once(owner, key, fingerprint, id -> {
             // Fixed 30-day term, ACT/365, nearest kopeck.
-            long interest = (body.amount() * 24 * 30 + 18250) / 36500;
+            BigDecimal interest = Interest.calculate(body.amount(), 24, 30);
             var due = LocalDate.now(ZoneOffset.UTC).plusDays(30);
-            boolean approved = body.amount() <= 10000000;
+            boolean approved = body.amount().compareTo(BigDecimal.valueOf(100_000)) <= 0;
             String state = approved ? "OPENING" : "DECLINED";
             contracts.save(new LoanContract(id, owner, body.account(), body.amount(),
                     interest, due, state));
@@ -45,7 +49,7 @@ public class LoanService {
 
     @Transactional(readOnly = true)
     public List<LoanContractResponse> list(String owner) {
-        return contracts.findByOwnerIdOrderByCreatedAtDesc(owner).stream()
+        return contracts.findByCustomerIdOrderByCreatedAtDesc(owner).stream()
                 .map(mapper::toResponse)
                 .toList();
     }
@@ -56,11 +60,11 @@ public class LoanService {
             LoanContract contract = contracts.lockOwned(id, owner).orElse(null);
             Rules.require(contract != null, "Договор недоступен");
             Rules.require("ACTIVE".equals(contract.getStatus()), "Договор должен быть активен");
-            long total = contract.getPrincipal() + contract.getInterest();
+            BigDecimal total = contract.getPrincipal().add(contract.getInterest());
             contract.setStatus("CLOSING");
             contract.setLastError(null);
             outbox.append(Movement.COMMANDS, Movement.request(op, id, "LOAN_REPAY", owner,
-                    contract.getAccount(), Movement.TREASURY, total));
+                    contract.getAccountId(), Movement.TREASURY, total));
         });
     }
 

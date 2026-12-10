@@ -1,4 +1,4 @@
-users
+customers
 accounts
 payments
 cards
