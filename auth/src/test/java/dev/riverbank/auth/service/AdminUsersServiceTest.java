@@ -32,11 +32,10 @@ class AdminUsersServiceTest {
 
     @Test
     void replaceRolesKeepsSelfAsAdmin() {
-        when(keycloak.realmRoles(REALM, "admin-1"))
-                .thenReturn(List.of(new KeycloakRole("1", "admin")));
+        when(keycloak.realmRoles(REALM, "admin-1")).thenReturn(List.of(new KeycloakRole("1", "admin")));
 
-        ResponseStatusException error = assertThrows(ResponseStatusException.class,
-                () -> service().replaceRoles("admin-1", List.of("analyst"), "admin-1"));
+        ResponseStatusException error = assertThrows(
+                ResponseStatusException.class, () -> service().replaceRoles("admin-1", List.of("analyst"), "admin-1"));
 
         assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
         verify(keycloak, never()).removeRealmRoles(any(), any(), any());

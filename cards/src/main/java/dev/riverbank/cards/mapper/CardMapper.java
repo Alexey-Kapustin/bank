@@ -1,7 +1,7 @@
 package dev.riverbank.cards.mapper;
 
-import dev.riverbank.cards.entity.Card;
 import dev.riverbank.cards.dto.CardResponse;
+import dev.riverbank.cards.entity.Card;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 

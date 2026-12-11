@@ -1,6 +1,5 @@
 package dev.riverbank.deposits.service;
 
-import java.math.BigDecimal;
 import dev.riverbank.common.event.Movement;
 import dev.riverbank.common.rules.Interest;
 import dev.riverbank.common.rules.Rules;
@@ -11,6 +10,7 @@ import dev.riverbank.deposits.mapper.DepositContractMapper;
 import dev.riverbank.deposits.repository.DepositContractRepository;
 import dev.riverbank.platform.Outbox;
 import dev.riverbank.platform.RequestKeys;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -32,16 +32,17 @@ public class DepositService {
 
     @Transactional
     public UUID open(String owner, UUID key, DepositApplicationRequest body) {
-        String fingerprint = "DepositApplicationRequest[account=" + body.account()
-                + ", amount=" + body.amount().setScale(2).toPlainString() + "]";
+        String fingerprint = "DepositApplicationRequest[account=" + body.account() + ", amount="
+                + body.amount().setScale(2).toPlainString() + "]";
         return keys.once(owner, key, fingerprint, id -> {
             // Fixed 30-day term, ACT/365, nearest kopeck.
             BigDecimal interest = Interest.calculate(body.amount(), 12, 30);
             var due = LocalDate.now(ZoneOffset.UTC).plusDays(30);
-            contracts.save(new DepositContract(id, owner, body.account(), body.amount(),
-                    interest, due, "OPENING"));
-            outbox.append(Movement.COMMANDS, Movement.request(id, id, "DEPOSIT_RESERVE", owner,
-                    body.account(), Movement.TREASURY, body.amount()));
+            contracts.save(new DepositContract(id, owner, body.account(), body.amount(), interest, due, "OPENING"));
+            outbox.append(
+                    Movement.COMMANDS,
+                    Movement.request(
+                            id, id, "DEPOSIT_RESERVE", owner, body.account(), Movement.TREASURY, body.amount()));
         });
     }
 
@@ -65,8 +66,10 @@ public class DepositService {
                     : contract.getPrincipal().add(contract.getInterest());
             contract.setStatus("CLOSING");
             contract.setLastError(null);
-            outbox.append(Movement.COMMANDS, Movement.request(op, id, "DEPOSIT_CLOSE", owner,
-                    Movement.TREASURY, contract.getAccountId(), total));
+            outbox.append(
+                    Movement.COMMANDS,
+                    Movement.request(
+                            op, id, "DEPOSIT_CLOSE", owner, Movement.TREASURY, contract.getAccountId(), total));
         });
     }
 
@@ -88,8 +91,16 @@ public class DepositService {
             boolean cancel = "CANCEL_REQUESTED".equals(contract.getStatus());
             String followUp = cancel ? "DEPOSIT_RELEASE" : "DEPOSIT_CAPTURE";
             next = cancel ? "RELEASING" : "FUNDING";
-            outbox.append(Movement.COMMANDS, Movement.request(UUID.randomUUID(), event.product(), followUp,
-                    event.owner(), event.source(), event.target(), event.amount()));
+            outbox.append(
+                    Movement.COMMANDS,
+                    Movement.request(
+                            UUID.randomUUID(),
+                            event.product(),
+                            followUp,
+                            event.owner(),
+                            event.source(),
+                            event.target(),
+                            event.amount()));
         } else {
             next = switch (event.kind()) {
                 case "DEPOSIT_RESERVE" -> "DECLINED";

@@ -1,8 +1,8 @@
 package dev.riverbank.customers.mapper;
 
-import dev.riverbank.customers.entity.CustomerProfile;
 import dev.riverbank.customers.dto.ProfileResponse;
 import dev.riverbank.customers.dto.ProfileUpdateRequest;
+import dev.riverbank.customers.entity.CustomerProfile;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 

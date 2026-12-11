@@ -1,13 +1,26 @@
-plugins { base }
+import com.diffplug.gradle.spotless.SpotlessExtension
+
+plugins {
+    base
+    id("com.diffplug.spotless") version "8.12.0" apply false
+}
 
 subprojects {
     apply(plugin = "java")
+    apply(plugin = "com.diffplug.spotless")
     group = "dev.riverbank"
     version = "1.0.0"
 
     repositories { mavenCentral() }
     extensions.configure<JavaPluginExtension> {
         toolchain.languageVersion.set(JavaLanguageVersion.of(21))
+    }
+    extensions.configure<SpotlessExtension> {
+        // Keep formatting opt-in until the existing Java sources are formatted.
+        isEnforceCheck = false
+        java {
+            palantirJavaFormat()
+        }
     }
     tasks.withType<JavaCompile>().configureEach {
         options.encoding = "UTF-8"

@@ -12,5 +12,4 @@ import org.springframework.context.annotation.Import;
 @EnableConfigurationProperties(KeycloakProperties.class)
 @EnableFeignClients(clients = {KeycloakAdminClient.class, KeycloakTokenClient.class})
 @Import(KeycloakTokenService.class)
-public class KeycloakConfiguration {
-}
+public class KeycloakConfiguration {}

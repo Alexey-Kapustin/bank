@@ -31,9 +31,10 @@ public class AdminUsersController {
     private final AdminUsersService service;
 
     @GetMapping
-    public List<UserSummary> list(@RequestParam(required = false) String search,
-                                  @RequestParam(defaultValue = "0") @Min(0) int first,
-                                  @RequestParam(defaultValue = "20") @Min(1) @Max(100) int max) {
+    public List<UserSummary> list(
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") @Min(0) int first,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int max) {
         return service.listUsers(search, first, max);
     }
 
@@ -44,8 +45,8 @@ public class AdminUsersController {
 
     @PutMapping("/{id}/roles")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void roles(@PathVariable String id, @Valid @RequestBody RoleUpdateRequest request,
-                      JwtAuthenticationToken actor) {
+    public void roles(
+            @PathVariable String id, @Valid @RequestBody RoleUpdateRequest request, JwtAuthenticationToken actor) {
         service.replaceRoles(id, request.roles(), actor.getName());
     }
 }

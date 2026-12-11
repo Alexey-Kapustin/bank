@@ -1,6 +1,5 @@
 package dev.riverbank.accounts.service;
 
-import java.math.BigDecimal;
 import dev.riverbank.accounts.dto.AccountResponse;
 import dev.riverbank.accounts.dto.EntryResponse;
 import dev.riverbank.accounts.entity.BankAccount;
@@ -12,6 +11,7 @@ import dev.riverbank.accounts.repository.EntryRepository;
 import dev.riverbank.accounts.repository.WelcomeGrantRepository;
 import dev.riverbank.common.event.Movement;
 import dev.riverbank.platform.RequestKeys;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -41,8 +41,8 @@ public class AccountService {
         return keys.once(owner, key, "open-account", id -> {
             accounts.save(new BankAccount(id, owner));
             if (grants.insertIfAbsent(owner) == 1) {
-                var welcome = Movement.request(UUID.randomUUID(), id, "WELCOME", owner,
-                        Movement.TREASURY, id, BigDecimal.valueOf(10_000));
+                var welcome = Movement.request(
+                        UUID.randomUUID(), id, "WELCOME", owner, Movement.TREASURY, id, BigDecimal.valueOf(10_000));
                 if (!ledger.apply(welcome).equals("COMPLETED")) {
                     throw new WelcomeGrantException();
                 }

@@ -1,10 +1,10 @@
 package dev.riverbank.accounts.entity;
 
-import java.math.BigDecimal;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.Getter;
@@ -47,9 +47,11 @@ public class BankAccount {
         if (this == other) return true;
         if (other == null) return false;
         Class<?> otherClass = other instanceof HibernateProxy proxy
-                ? proxy.getHibernateLazyInitializer().getPersistentClass() : other.getClass();
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : other.getClass();
         Class<?> thisClass = this instanceof HibernateProxy proxy
-                ? proxy.getHibernateLazyInitializer().getPersistentClass() : getClass();
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : getClass();
         if (thisClass != otherClass) return false;
         return id != null && Objects.equals(id, ((BankAccount) other).getId());
     }

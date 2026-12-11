@@ -24,8 +24,7 @@ public class CustomerProfileService {
 
     @Transactional
     public void edit(String customerId, ProfileUpdateRequest request) {
-        CustomerProfile profile = profiles.findById(customerId)
-                .orElseGet(() -> mapper.toEntity(request));
+        CustomerProfile profile = profiles.findById(customerId).orElseGet(() -> mapper.toEntity(request));
         profile.setCustomerId(customerId);
         profile.setDisplayName(request.displayName().strip());
         profile.setContact(request.contact().strip());

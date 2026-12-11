@@ -11,8 +11,13 @@ import java.lang.annotation.Target;
 /** An account identifier that belongs to a customer rather than the treasury. */
 @Documented
 @Constraint(validatedBy = CustomerAccountValidator.class)
-@Target({ElementType.FIELD, ElementType.METHOD, ElementType.PARAMETER,
-        ElementType.ANNOTATION_TYPE, ElementType.RECORD_COMPONENT})
+@Target({
+    ElementType.FIELD,
+    ElementType.METHOD,
+    ElementType.PARAMETER,
+    ElementType.ANNOTATION_TYPE,
+    ElementType.RECORD_COMPONENT
+})
 @Retention(RetentionPolicy.RUNTIME)
 public @interface CustomerAccount {
     String message() default "Выберите клиентский счёт";

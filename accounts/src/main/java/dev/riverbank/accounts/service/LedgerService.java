@@ -1,6 +1,5 @@
 package dev.riverbank.accounts.service;
 
-import java.math.BigDecimal;
 import dev.riverbank.accounts.entity.BankAccount;
 import dev.riverbank.accounts.entity.Entry;
 import dev.riverbank.accounts.entity.Hold;
@@ -9,6 +8,7 @@ import dev.riverbank.accounts.repository.EntryRepository;
 import dev.riverbank.accounts.repository.HoldRepository;
 import dev.riverbank.common.event.Movement;
 import dev.riverbank.platform.Outbox;
+import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -39,19 +39,23 @@ public class LedgerService {
 
         BankAccount source = locked.stream()
                 .filter(account -> account.getId().equals(command.source()))
-                .findFirst().orElse(null);
+                .findFirst()
+                .orElse(null);
         BankAccount target = locked.stream()
                 .filter(account -> account.getId().equals(command.target()))
-                .findFirst().orElse(null);
+                .findFirst()
+                .orElse(null);
         if (source == null || target == null) return "INVALID_ACCOUNT";
 
         boolean allowed = switch (command.kind()) {
-            case "TRANSFER" -> source.getCustomerId().equals(command.owner())
-                    && !target.getId().equals(Movement.TREASURY);
+            case "TRANSFER" ->
+                source.getCustomerId().equals(command.owner())
+                        && !target.getId().equals(Movement.TREASURY);
             case "PURCHASE", "DEPOSIT_RESERVE", "DEPOSIT_CAPTURE", "DEPOSIT_RELEASE", "LOAN_REPAY" ->
-                    source.getCustomerId().equals(command.owner()) && target.getId().equals(Movement.TREASURY);
+                source.getCustomerId().equals(command.owner()) && target.getId().equals(Movement.TREASURY);
             case "WELCOME", "LOAN_OPEN", "DEPOSIT_CLOSE" ->
-                    source.getId().equals(Movement.TREASURY) && target.getCustomerId().equals(command.owner());
+                source.getId().equals(Movement.TREASURY)
+                        && target.getCustomerId().equals(command.owner());
             default -> false;
         };
         if (!allowed) return "INVALID_ACCOUNT";
@@ -61,7 +65,8 @@ public class LedgerService {
             if (removed != 1) return "INVALID_HOLD";
             source.setReserved(source.getReserved().subtract(command.amount()));
             if (command.kind().equals("DEPOSIT_RELEASE")) return "COMPLETED";
-        } else if (!source.getId().equals(Movement.TREASURY) && source.getAvailable().compareTo(command.amount()) < 0) {
+        } else if (!source.getId().equals(Movement.TREASURY)
+                && source.getAvailable().compareTo(command.amount()) < 0) {
             return "INSUFFICIENT_FUNDS";
         }
 

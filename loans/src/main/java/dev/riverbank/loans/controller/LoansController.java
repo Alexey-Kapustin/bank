@@ -23,8 +23,10 @@ public class LoansController {
     private final LoanService service;
 
     @PostMapping
-    public UUID open(Principal user, @RequestHeader("Idempotency-Key") UUID key,
-                     @Valid @RequestBody LoanApplicationRequest body) {
+    public UUID open(
+            Principal user,
+            @RequestHeader("Idempotency-Key") UUID key,
+            @Valid @RequestBody LoanApplicationRequest body) {
         return service.open(user.getName(), key, body);
     }
 

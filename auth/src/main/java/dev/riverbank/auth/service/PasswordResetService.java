@@ -23,8 +23,11 @@ public class PasswordResetService {
     private final ResetThrottle throttle;
     private final int resetLifespan;
 
-    public PasswordResetService(KeycloakAdminClient keycloak, KeycloakProperties properties, ResetThrottle throttle,
-                                @Value("${keycloak.reset-lifespan}") int resetLifespan) {
+    public PasswordResetService(
+            KeycloakAdminClient keycloak,
+            KeycloakProperties properties,
+            ResetThrottle throttle,
+            @Value("${keycloak.reset-lifespan}") int resetLifespan) {
         this.keycloak = keycloak;
         this.properties = properties;
         this.throttle = throttle;
@@ -41,8 +44,8 @@ public class PasswordResetService {
             findUser(identity)
                     .filter(user -> StringUtils.hasText(user.id()) && StringUtils.hasText(user.email()))
                     .filter(user -> throttle.allowUser(user.id()))
-                    .ifPresent(user -> keycloak.executeActionsEmail(
-                            properties.realm(), user.id(), resetLifespan, RESET_ACTIONS));
+                    .ifPresent(user ->
+                            keycloak.executeActionsEmail(properties.realm(), user.id(), resetLifespan, RESET_ACTIONS));
         } catch (FeignException exception) {
             log.warn("Запрос сброса пароля в Keycloak завершился ошибкой, статус={}", exception.status());
         } catch (ResponseStatusException exception) {
@@ -55,7 +58,7 @@ public class PasswordResetService {
     }
 
     private Optional<KeycloakUser> find(String username, String email) {
-        return keycloak.users(properties.realm(), username, email, null, true, 0, 1, true)
-                .stream().findFirst();
+        return keycloak.users(properties.realm(), username, email, null, true, 0, 1, true).stream()
+                .findFirst();
     }
 }

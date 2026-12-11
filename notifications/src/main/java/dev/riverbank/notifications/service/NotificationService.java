@@ -4,7 +4,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.riverbank.common.event.Movement;
 import dev.riverbank.notifications.dto.NoticeResponse;
-import dev.riverbank.notifications.entity.Notice;
 import dev.riverbank.notifications.mapper.NoticeMapper;
 import dev.riverbank.notifications.repository.NoticeRepository;
 import java.time.OffsetDateTime;

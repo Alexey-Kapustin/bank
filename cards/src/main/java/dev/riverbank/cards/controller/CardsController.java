@@ -31,8 +31,11 @@ public class CardsController {
     }
 
     @PostMapping
-    public UUID issue(Principal user, @RequestHeader("Authorization") String bearer,
-                      @RequestHeader("Idempotency-Key") UUID key, @Valid @RequestBody IssueCardRequest body) {
+    public UUID issue(
+            Principal user,
+            @RequestHeader("Authorization") String bearer,
+            @RequestHeader("Idempotency-Key") UUID key,
+            @Valid @RequestBody IssueCardRequest body) {
         return service.issue(user.getName(), bearer, key, body);
     }
 
@@ -42,8 +45,11 @@ public class CardsController {
     }
 
     @PostMapping("/{id}/purchases")
-    public UUID purchase(Principal user, @PathVariable UUID id, @RequestHeader("Idempotency-Key") UUID key,
-                         @Valid @RequestBody PurchaseRequest body) {
+    public UUID purchase(
+            Principal user,
+            @PathVariable UUID id,
+            @RequestHeader("Idempotency-Key") UUID key,
+            @Valid @RequestBody PurchaseRequest body) {
         return service.purchase(user.getName(), id, key, body);
     }
 }

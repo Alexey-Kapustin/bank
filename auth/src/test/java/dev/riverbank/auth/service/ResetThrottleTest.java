@@ -37,11 +37,12 @@ class ResetThrottleTest {
     @Test
     void usesSharedKeysWithTtlAndSeparateIdentityAndUserScopes() {
         var keys = new HashSet<String>();
-        when(values.setIfAbsent(anyString(), eq("1"), eq(Duration.ofMinutes(1)))).thenAnswer(invocation -> {
-            String key = invocation.getArgument(0);
-            assertFalse(key.contains("anna@example.test"));
-            return keys.add(key);
-        });
+        when(values.setIfAbsent(anyString(), eq("1"), eq(Duration.ofMinutes(1))))
+                .thenAnswer(invocation -> {
+                    String key = invocation.getArgument(0);
+                    assertFalse(key.contains("anna@example.test"));
+                    return keys.add(key);
+                });
         var first = new ResetThrottle(redis, KEYCLOAK);
         var second = new ResetThrottle(redis, KEYCLOAK);
 

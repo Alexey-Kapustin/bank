@@ -40,10 +40,11 @@ public class ApiErrors {
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public ApiError invalidMethodArgument(HandlerMethodValidationException exception) {
         List<FieldProblem> problems = new ArrayList<>();
-        exception.getAllValidationResults().forEach(result ->
-                result.getResolvableErrors().forEach(error ->
-                        problems.add(new FieldProblem(result.getMethodParameter().getParameterName(),
-                                error.getDefaultMessage()))));
+        exception
+                .getAllValidationResults()
+                .forEach(result -> result.getResolvableErrors()
+                        .forEach(error -> problems.add(new FieldProblem(
+                                result.getMethodParameter().getParameterName(), error.getDefaultMessage()))));
         return new ApiError("Ошибка валидации", problems);
     }
 
@@ -51,8 +52,7 @@ public class ApiErrors {
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public ApiError invalidParameter(ConstraintViolationException exception) {
         List<FieldProblem> problems = exception.getConstraintViolations().stream()
-                .map(violation -> new FieldProblem(
-                        violation.getPropertyPath().toString(), violation.getMessage()))
+                .map(violation -> new FieldProblem(violation.getPropertyPath().toString(), violation.getMessage()))
                 .toList();
         return new ApiError("Ошибка валидации", problems);
     }

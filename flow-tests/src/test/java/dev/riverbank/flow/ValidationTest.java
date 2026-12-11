@@ -1,8 +1,11 @@
 package dev.riverbank.flow;
 
-import dev.riverbank.payments.dto.TransferRequest;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import dev.riverbank.common.event.Movement;
 import dev.riverbank.customers.dto.ProfileUpdateRequest;
+import dev.riverbank.payments.dto.TransferRequest;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import java.math.BigDecimal;
@@ -11,11 +14,9 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 class ValidationTest {
-    private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
+    private final Validator validator =
+            Validation.buildDefaultValidatorFactory().getValidator();
 
     @Test
     void transferRejectsTreasuryAndZeroAmount() {

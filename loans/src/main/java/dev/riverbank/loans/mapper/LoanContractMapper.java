@@ -1,7 +1,7 @@
 package dev.riverbank.loans.mapper;
 
-import dev.riverbank.loans.entity.LoanContract;
 import dev.riverbank.loans.dto.LoanContractResponse;
+import dev.riverbank.loans.entity.LoanContract;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 

@@ -113,6 +113,7 @@ def auth_smoke():
     email = username + "@example.test"
     api(None, "auth/register", "POST", dict(username=username, email=email,
                                            password="River-demo-123", firstName="Смоук", lastName="Тест"))
+    assert api(token(username), "accounts") == []
     known_ids = {message["ID"] for message in mailpit_messages()}
     api(None, "auth/password-reset", "POST", dict(usernameOrEmail=username))
     message = wait_for_email(email, known_ids)
@@ -125,6 +126,24 @@ def account(bearer):
         api(bearer, "accounts", "POST", key=str(uuid.uuid4()))
         rows = api(bearer, "accounts")
     return max(rows, key=lambda a: a["available"])
+
+
+def check_customer_access(bearer, source, target):
+    key = str(uuid.uuid4())
+    for path, method, body in [
+        ("accounts", "GET", None),
+        ("accounts", "POST", None),
+        ("accounts/" + source["id"] + "/entries", "GET", None),
+        ("payments", "GET", None),
+        ("payments", "POST", dict(source=source["id"], target=target["id"], amount=1)),
+    ]:
+        try:
+            api(bearer, path, method, body, key)
+        except HTTPError as error:
+            if error.code == 403:
+                continue
+            raise
+        raise RuntimeError(f"Expected HTTP 403 for {method} /api/{path}")
 
 
 def smoke():
@@ -148,6 +167,10 @@ def smoke():
     for bearer, item, expected in [(sender, source, -1), (recipient, target, 1)]:
         entries = api(bearer, "accounts/" + item["id"] + "/entries")
         assert [e["delta"] for e in entries if e["operation"] == operation] == [expected]
+    assert api(recipient, "accounts/" + source["id"] + "/entries") == []
+    assert all(p["id"] != operation for p in api(recipient, "payments"))
+    for username in ("admin", "analyst"):
+        check_customer_access(token(username), source, target)
     print("OK · Keycloak, перевод, повтор HTTP-запроса, две проводки · " + operation)
     auth_smoke()
 

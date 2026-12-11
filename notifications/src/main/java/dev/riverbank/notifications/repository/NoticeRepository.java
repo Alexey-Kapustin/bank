@@ -1,7 +1,7 @@
 package dev.riverbank.notifications.repository;
 
-import java.math.BigDecimal;
 import dev.riverbank.notifications.entity.Notice;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,7 +20,10 @@ public interface NoticeRepository extends JpaRepository<Notice, UUID> {
             INSERT INTO notices(operation, customer_id, kind, amount, status)
             VALUES (:operation, :ownerId, :kind, :amount, :status) ON CONFLICT DO NOTHING
             """, nativeQuery = true)
-    int insertIfAbsent(@Param("operation") UUID operation, @Param("ownerId") String ownerId,
-                       @Param("kind") String kind, @Param("amount") BigDecimal amount,
-                       @Param("status") String status);
+    int insertIfAbsent(
+            @Param("operation") UUID operation,
+            @Param("ownerId") String ownerId,
+            @Param("kind") String kind,
+            @Param("amount") BigDecimal amount,
+            @Param("status") String status);
 }

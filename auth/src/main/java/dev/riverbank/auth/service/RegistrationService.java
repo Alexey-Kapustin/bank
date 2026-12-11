@@ -26,9 +26,15 @@ public class RegistrationService {
 
     public RegisterResponse register(RegisterRequest request) {
         String username = request.username().strip();
-        var user = new KeycloakUserRequest(username, request.email().strip(),
-                request.firstName().strip(), request.lastName().strip(),
-                true, true, List.of(KeycloakCredential.password(request.password())));
+        var user = new KeycloakUserRequest(
+                username,
+                request.email().strip(),
+                request.firstName().strip(),
+                request.lastName().strip(),
+                true,
+                true,
+                List.of(KeycloakCredential.password(request.password())),
+                List.of("/customers"));
         Optional<String> id;
         try {
             var created = keycloak.createUser(properties.realm(), user);
@@ -46,8 +52,10 @@ public class RegistrationService {
         if (id != null) {
             return Optional.of(id);
         }
-        return keycloak.users(properties.realm(), username, null, null, true, 0, 1, true)
-                .stream().findFirst().map(KeycloakUser::id).filter(StringUtils::hasText);
+        return keycloak.users(properties.realm(), username, null, null, true, 0, 1, true).stream()
+                .findFirst()
+                .map(KeycloakUser::id)
+                .filter(StringUtils::hasText);
     }
 
     private static String idFromLocation(String location) {

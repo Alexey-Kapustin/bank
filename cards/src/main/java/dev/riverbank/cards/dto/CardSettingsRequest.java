@@ -1,7 +1,6 @@
 package dev.riverbank.cards.dto;
 
-import java.math.BigDecimal;
 import dev.riverbank.common.validation.Amount;
+import java.math.BigDecimal;
 
-public record CardSettingsRequest(boolean blocked, @Amount BigDecimal limit) {
-}
+public record CardSettingsRequest(boolean blocked, @Amount BigDecimal limit) {}

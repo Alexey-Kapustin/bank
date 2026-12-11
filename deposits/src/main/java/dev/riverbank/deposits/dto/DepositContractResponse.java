@@ -5,7 +5,14 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-public record DepositContractResponse(UUID id, String ownerId, UUID account, BigDecimal principal, BigDecimal interest,
-                                      LocalDate dueOn, String status, String lastError,
-                                      OffsetDateTime createdAt, BigDecimal accrued) {
-}
+public record DepositContractResponse(
+        UUID id,
+        String ownerId,
+        UUID account,
+        BigDecimal principal,
+        BigDecimal interest,
+        LocalDate dueOn,
+        String status,
+        String lastError,
+        OffsetDateTime createdAt,
+        BigDecimal accrued) {}

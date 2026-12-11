@@ -42,13 +42,17 @@ class AdminUsersAccessTest {
 
         mvc.perform(put(ROLE_PATH).contentType(MediaType.APPLICATION_JSON).content(ROLE_REQUEST))
                 .andExpect(status().isUnauthorized());
-        mvc.perform(put(ROLE_PATH).header("Authorization", "Bearer analyst-token")
-                        .contentType(MediaType.APPLICATION_JSON).content(ROLE_REQUEST))
+        mvc.perform(put(ROLE_PATH)
+                        .header("Authorization", "Bearer analyst-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(ROLE_REQUEST))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(service);
 
-        mvc.perform(put(ROLE_PATH).header("Authorization", "Bearer admin-token")
-                        .contentType(MediaType.APPLICATION_JSON).content(ROLE_REQUEST))
+        mvc.perform(put(ROLE_PATH)
+                        .header("Authorization", "Bearer admin-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(ROLE_REQUEST))
                 .andExpect(status().isNoContent());
         verify(service).replaceRoles("target-user", List.of("analyst"), "admin-user");
     }

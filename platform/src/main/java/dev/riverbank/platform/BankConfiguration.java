@@ -28,21 +28,27 @@ import org.springframework.web.bind.annotation.RestController;
 @EnableMethodSecurity
 public class BankConfiguration {
     @Bean
-    SecurityFilterChain apiSecurity(HttpSecurity http, JwtAuthenticationConverter jwtAuthenticationConverter,
+    SecurityFilterChain apiSecurity(
+            HttpSecurity http,
+            JwtAuthenticationConverter jwtAuthenticationConverter,
             @Value("${management.server.port:9090}") int managementPort)
             throws Exception {
         return http.csrf(csrf -> csrf.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(a -> a
-                        .requestMatchers(new AndRequestMatcher(
-                                request -> request.getLocalPort() == managementPort && "GET".equals(request.getMethod()),
+                .authorizeHttpRequests(a -> a.requestMatchers(new AndRequestMatcher(
+                                request ->
+                                        request.getLocalPort() == managementPort && "GET".equals(request.getMethod()),
                                 EndpointRequest.to(HealthEndpoint.class, MetricsEndpoint.class)))
                         .permitAll()
-                        .requestMatchers(HttpMethod.GET, "/health").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs.yaml").permitAll()
-                        .requestMatchers(HttpMethod.POST,
-                                "/api/auth/login", "/api/auth/register", "/api/auth/password-reset").permitAll()
-                        .anyRequest().authenticated())
+                        .requestMatchers(HttpMethod.GET, "/health")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs.yaml")
+                        .permitAll()
+                        .requestMatchers(
+                                HttpMethod.POST, "/api/auth/login", "/api/auth/register", "/api/auth/password-reset")
+                        .permitAll()
+                        .anyRequest()
+                        .authenticated())
                 .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(jwtAuthenticationConverter)))
                 .build();
     }
@@ -58,7 +64,8 @@ public class BankConfiguration {
         @Override
         public Collection<GrantedAuthority> convert(Jwt jwt) {
             Object roles = jwt.getClaimAsMap("realm_access") == null
-                    ? null : jwt.getClaimAsMap("realm_access").get("roles");
+                    ? null
+                    : jwt.getClaimAsMap("realm_access").get("roles");
             if (!(roles instanceof Collection<?> names)) return List.of();
             return names.stream()
                     .map(String::valueOf)
@@ -76,6 +83,8 @@ public class BankConfiguration {
     @RestController
     static class Health {
         @GetMapping("/health")
-        public String health() { return "UP"; }
+        public String health() {
+            return "UP";
+        }
     }
 }

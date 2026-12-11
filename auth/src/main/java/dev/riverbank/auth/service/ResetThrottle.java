@@ -32,12 +32,13 @@ public class ResetThrottle {
     }
 
     private boolean acquire(String type, String value) {
-        String key = "auth:password-reset:" + properties.realm() + ":" + type + ":"
-                + digest(value);
+        String key = "auth:password-reset:" + properties.realm() + ":" + type + ":" + digest(value);
         try {
             return Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(key, "1", WINDOW));
         } catch (DataAccessException exception) {
-            log.warn("Сброс пароля пропущен из-за ошибки Redis, тип={}", exception.getClass().getSimpleName());
+            log.warn(
+                    "Сброс пароля пропущен из-за ошибки Redis, тип={}",
+                    exception.getClass().getSimpleName());
             return false;
         }
     }

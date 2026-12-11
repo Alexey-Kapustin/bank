@@ -1,5 +1,13 @@
 package dev.riverbank.gateway;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.RSASSASigner;
@@ -10,6 +18,19 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,40 +47,23 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import reactor.core.publisher.Mono;
 
-import java.io.IOException;
-import java.net.InetSocketAddress;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.startsWith;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class GatewayTest {
     private static final String ISSUER = "http://localhost/realms/test";
     private static final List<HttpServer> servers = new ArrayList<>();
     private static final HttpClient client = HttpClient.newHttpClient();
     private static final RSAKey key = signingKey();
-    @LocalServerPort int port;
-    @MockitoBean RedisRateLimiter limiter;
+
+    @LocalServerPort
+    int port;
+
+    @MockitoBean
+    RedisRateLimiter limiter;
 
     @BeforeEach
     void allowRequests() {
-        when(limiter.isAllowed(anyString(), anyString())).thenReturn(Mono.just(new RateLimiter.Response(true, Map.of())));
+        when(limiter.isAllowed(anyString(), anyString()))
+                .thenReturn(Mono.just(new RateLimiter.Response(true, Map.of())));
     }
 
     private static RSAKey signingKey() {
@@ -94,13 +98,30 @@ class GatewayTest {
         });
         properties.add("JWKS", () -> jwks);
         properties.add("ISSUER", () -> ISSUER);
-        for (String service : List.of("auth", "customers", "accounts", "payments", "cards", "loans", "deposits", "notifications", "analytics")) {
+        for (String service : List.of(
+                "auth",
+                "customers",
+                "accounts",
+                "payments",
+                "cards",
+                "loans",
+                "deposits",
+                "notifications",
+                "analytics")) {
             String address = serve(exchange -> {
                 if (exchange.getRequestMethod().equals("POST")) {
                     var headers = exchange.getRequestHeaders();
                     String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-                    reply(exchange, 202, String.join("\n", service, exchange.getRequestURI().toASCIIString(),
-                            headers.getFirst("Authorization"), headers.getFirst("Idempotency-Key"), body));
+                    reply(
+                            exchange,
+                            202,
+                            String.join(
+                                    "\n",
+                                    service,
+                                    exchange.getRequestURI().toASCIIString(),
+                                    headers.getFirst("Authorization"),
+                                    headers.getFirst("Idempotency-Key"),
+                                    body));
                 } else {
                     reply(exchange, 200, service + " " + exchange.getRequestURI());
                 }
@@ -115,9 +136,14 @@ class GatewayTest {
     }
 
     private String jwt(String issuer, String audience) throws Exception {
-        var claims = new JWTClaimsSet.Builder().subject("anna").issuer(issuer).audience(audience)
-                .expirationTime(Date.from(Instant.now().plusSeconds(120))).build();
-        var signed = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(), claims);
+        var claims = new JWTClaimsSet.Builder()
+                .subject("anna")
+                .issuer(issuer)
+                .audience(audience)
+                .expirationTime(Date.from(Instant.now().plusSeconds(120)))
+                .build();
+        var signed = new SignedJWT(
+                new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(), claims);
         signed.sign(new RSASSASigner(key));
         return signed.serialize();
     }
@@ -131,7 +157,18 @@ class GatewayTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"auth", "customers", "accounts", "payments", "cards", "loans", "deposits", "notifications", "analytics"})
+    @ValueSource(
+            strings = {
+                "auth",
+                "customers",
+                "accounts",
+                "payments",
+                "cards",
+                "loans",
+                "deposits",
+                "notifications",
+                "analytics"
+            })
     void forwardsCollectionAndSubpath(String service) throws Exception {
         var bearer = "Bearer " + jwt(ISSUER, "river-api");
         for (String suffix : List.of("", "/one?limit=3")) {
@@ -154,16 +191,22 @@ class GatewayTest {
                 .header("X-Forwarded-For", "203.0.113.42")
                 .build();
 
-        assertEquals("ip:203.0.113.42", resolver.resolve(MockServerWebExchange.from(proxied)).block());
-        assertEquals("ip:192.0.2.20", resolver.resolve(MockServerWebExchange.from(direct)).block());
+        assertEquals(
+                "ip:203.0.113.42",
+                resolver.resolve(MockServerWebExchange.from(proxied)).block());
+        assertEquals(
+                "ip:192.0.2.20",
+                resolver.resolve(MockServerWebExchange.from(direct)).block());
     }
 
     @Test
     void preservesPaymentRequestAndUpstreamStatus() throws Exception {
         String bearer = "Bearer " + jwt(ISSUER, "river-api");
         String body = "{\"amount\":500}";
-        var result = send(request("/api/payments").header("Authorization", bearer)
-                .header("Idempotency-Key", "req-42").header("Content-Type", "application/json")
+        var result = send(request("/api/payments")
+                .header("Authorization", bearer)
+                .header("Idempotency-Key", "req-42")
+                .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body)));
         assertEquals(202, result.statusCode());
         assertEquals(String.join("\n", "payments", "/api/payments", bearer, "req-42", body), result.body());
@@ -172,7 +215,8 @@ class GatewayTest {
     @Test
     void allowsPublicAuthRequests() throws Exception {
         for (String path : List.of("/api/auth/login", "/api/auth/register", "/api/auth/password-reset")) {
-            var result = send(request(path).header("Content-Type", "application/json")
+            var result = send(request(path)
+                    .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString("{}")));
             assertEquals(202, result.statusCode());
             assertTrue(result.body().startsWith("auth\n" + path));
@@ -198,7 +242,9 @@ class GatewayTest {
         var profile = send(request("/api/customers/me").header("Authorization", bearer));
         assertEquals(200, profile.statusCode());
         assertEquals("customers /api/customers/me", profile.body());
-        assertEquals(404, send(request("/api/users/me").header("Authorization", bearer)).statusCode());
+        assertEquals(
+                404,
+                send(request("/api/users/me").header("Authorization", bearer)).statusCode());
     }
 
     @Test
@@ -206,9 +252,15 @@ class GatewayTest {
         assertEquals(200, send(request("/health")).statusCode());
         assertEquals(401, send(request("/api/payments")).statusCode());
         for (String invalid : List.of(jwt(ISSUER, "another-api"), jwt("http://another-issuer", "river-api"))) {
-            assertEquals(401, send(request("/api/payments").header("Authorization", "Bearer " + invalid)).statusCode());
+            assertEquals(
+                    401,
+                    send(request("/api/payments").header("Authorization", "Bearer " + invalid))
+                            .statusCode());
         }
-        assertEquals(404, send(request("/api/users-extra").header("Authorization", "Bearer " + jwt(ISSUER, "river-api"))).statusCode());
+        assertEquals(
+                404,
+                send(request("/api/users-extra").header("Authorization", "Bearer " + jwt(ISSUER, "river-api")))
+                        .statusCode());
     }
 
     @Test
@@ -217,7 +269,9 @@ class GatewayTest {
         var response = send(preflight(origin));
 
         assertEquals(200, response.statusCode());
-        assertEquals(origin, response.headers().firstValue("Access-Control-Allow-Origin").orElseThrow());
+        assertEquals(
+                origin,
+                response.headers().firstValue("Access-Control-Allow-Origin").orElseThrow());
         assertEquals(403, send(preflight("https://other.example")).statusCode());
     }
 

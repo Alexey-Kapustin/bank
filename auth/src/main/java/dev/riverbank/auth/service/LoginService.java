@@ -18,8 +18,10 @@ public class LoginService {
     private final KeycloakProperties properties;
     private final String clientId;
 
-    public LoginService(KeycloakTokenClient client, KeycloakProperties properties,
-                        @Value("${keycloak.login-client-id}") String clientId) {
+    public LoginService(
+            KeycloakTokenClient client,
+            KeycloakProperties properties,
+            @Value("${keycloak.login-client-id}") String clientId) {
         this.client = client;
         this.properties = properties;
         this.clientId = clientId;
@@ -44,7 +46,12 @@ public class LoginService {
         if (token == null || !StringUtils.hasText(token.accessToken())) {
             throw AuthException.tokenExchangeUnavailable();
         }
-        return new LoginResponse(token.accessToken(), token.expiresIn(), token.refreshToken(),
-                token.refreshExpiresIn(), token.tokenType(), token.idToken());
+        return new LoginResponse(
+                token.accessToken(),
+                token.expiresIn(),
+                token.refreshToken(),
+                token.refreshExpiresIn(),
+                token.tokenType(),
+                token.idToken());
     }
 }

@@ -29,15 +29,16 @@ public class KeycloakTokenService {
         form.add("client_secret", properties.clientSecret());
         try {
             KeycloakToken response = client.token(properties.realm(), form);
-            if (response == null || response.accessToken() == null || response.accessToken().isBlank()) {
+            if (response == null
+                    || response.accessToken() == null
+                    || response.accessToken().isBlank()) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Keycloak не вернул токен");
             }
             token = response.accessToken();
             expiresAt = Instant.now().plusSeconds(Math.max(30, response.expiresIn() - 30));
             return token;
         } catch (FeignException exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "Не удалось получить токен Keycloak", exception);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Не удалось получить токен Keycloak", exception);
         }
     }
 }

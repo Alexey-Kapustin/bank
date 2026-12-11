@@ -23,8 +23,10 @@ public class DepositsController {
     private final DepositService service;
 
     @PostMapping
-    public UUID open(Principal user, @RequestHeader("Idempotency-Key") UUID key,
-                     @Valid @RequestBody DepositApplicationRequest body) {
+    public UUID open(
+            Principal user,
+            @RequestHeader("Idempotency-Key") UUID key,
+            @Valid @RequestBody DepositApplicationRequest body) {
         return service.open(user.getName(), key, body);
     }
 

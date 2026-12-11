@@ -1,6 +1,5 @@
 package dev.riverbank.loans.service;
 
-import java.math.BigDecimal;
 import dev.riverbank.common.event.Movement;
 import dev.riverbank.common.rules.Interest;
 import dev.riverbank.common.rules.Rules;
@@ -11,6 +10,7 @@ import dev.riverbank.loans.mapper.LoanContractMapper;
 import dev.riverbank.loans.repository.LoanContractRepository;
 import dev.riverbank.platform.Outbox;
 import dev.riverbank.platform.RequestKeys;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -31,19 +31,19 @@ public class LoanService {
 
     @Transactional
     public UUID open(String owner, UUID key, LoanApplicationRequest body) {
-        String fingerprint = "LoanApplicationRequest[account=" + body.account()
-                + ", amount=" + body.amount().setScale(2).toPlainString() + "]";
+        String fingerprint = "LoanApplicationRequest[account=" + body.account() + ", amount="
+                + body.amount().setScale(2).toPlainString() + "]";
         return keys.once(owner, key, fingerprint, id -> {
             // Fixed 30-day term, ACT/365, nearest kopeck.
             BigDecimal interest = Interest.calculate(body.amount(), 24, 30);
             var due = LocalDate.now(ZoneOffset.UTC).plusDays(30);
             boolean approved = body.amount().compareTo(BigDecimal.valueOf(100_000)) <= 0;
             String state = approved ? "OPENING" : "DECLINED";
-            contracts.save(new LoanContract(id, owner, body.account(), body.amount(),
-                    interest, due, state));
+            contracts.save(new LoanContract(id, owner, body.account(), body.amount(), interest, due, state));
             if (!approved) return;
-            outbox.append(Movement.COMMANDS, Movement.request(id, id, "LOAN_OPEN", owner,
-                    Movement.TREASURY, body.account(), body.amount()));
+            outbox.append(
+                    Movement.COMMANDS,
+                    Movement.request(id, id, "LOAN_OPEN", owner, Movement.TREASURY, body.account(), body.amount()));
         });
     }
 
@@ -63,8 +63,9 @@ public class LoanService {
             BigDecimal total = contract.getPrincipal().add(contract.getInterest());
             contract.setStatus("CLOSING");
             contract.setLastError(null);
-            outbox.append(Movement.COMMANDS, Movement.request(op, id, "LOAN_REPAY", owner,
-                    contract.getAccountId(), Movement.TREASURY, total));
+            outbox.append(
+                    Movement.COMMANDS,
+                    Movement.request(op, id, "LOAN_REPAY", owner, contract.getAccountId(), Movement.TREASURY, total));
         });
     }
 

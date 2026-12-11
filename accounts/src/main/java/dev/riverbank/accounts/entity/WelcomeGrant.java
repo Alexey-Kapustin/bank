@@ -29,9 +29,11 @@ public class WelcomeGrant {
         if (this == other) return true;
         if (other == null) return false;
         Class<?> otherClass = other instanceof HibernateProxy proxy
-                ? proxy.getHibernateLazyInitializer().getPersistentClass() : other.getClass();
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : other.getClass();
         Class<?> thisClass = this instanceof HibernateProxy proxy
-                ? proxy.getHibernateLazyInitializer().getPersistentClass() : getClass();
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : getClass();
         if (thisClass != otherClass) return false;
         return customerId != null && Objects.equals(customerId, ((WelcomeGrant) other).getCustomerId());
     }

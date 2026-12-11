@@ -9,10 +9,12 @@ import org.springframework.web.client.RestClient;
 @Configuration
 public class ClickHouseConfig {
     @Bean
-    RestClient clickhouse(@Value("${clickhouse.url:http://clickhouse:8123}") String url,
-                          @Value("${clickhouse.user:river}") String username,
-                          @Value("${clickhouse.password:demo-clickhouse}") String password) {
-        return RestClient.builder().baseUrl(url)
+    RestClient clickhouse(
+            @Value("${clickhouse.url:http://clickhouse:8123}") String url,
+            @Value("${clickhouse.user:river}") String username,
+            @Value("${clickhouse.password:demo-clickhouse}") String password) {
+        return RestClient.builder()
+                .baseUrl(url)
                 .defaultHeaders(headers -> headers.setBasicAuth(username, password, StandardCharsets.UTF_8))
                 .build();
     }

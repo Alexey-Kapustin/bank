@@ -10,7 +10,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 
 @FeignClient(name = "keycloak-token", url = "${keycloak.url}")
 public interface KeycloakTokenClient {
-    @PostMapping(value = "/realms/{realm}/protocol/openid-connect/token",
+    @PostMapping(
+            value = "/realms/{realm}/protocol/openid-connect/token",
             consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
     KeycloakToken token(@PathVariable String realm, @RequestBody MultiValueMap<String, String> form);
 }

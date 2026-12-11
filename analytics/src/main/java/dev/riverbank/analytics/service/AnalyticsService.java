@@ -22,22 +22,30 @@ public class AnalyticsService {
     public void receive(String payload) throws Exception {
         var event = json.readValue(payload, Movement.class);
         if (!event.status().equals("COMPLETED") || NON_FINANCIAL.contains(event.kind())) return;
-        var row = Map.of("operation", event.operation(), "kind", event.kind(),
-                "amount", event.amount(), "millis", event.time());
+        var row = Map.of(
+                "operation", event.operation(), "kind", event.kind(), "amount", event.amount(), "millis", event.time());
         query("INSERT INTO default.movements FORMAT JSONEachRow\n" + json.writeValueAsString(row));
     }
 
     @PreAuthorize("hasRole('analyst')")
     public JsonNode report() throws Exception {
-        return json.reader().with(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).readTree(query("""
+        return json.reader()
+                .with(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+                .readTree(query("""
                 SELECT toDate(fromUnixTimestamp64Milli(millis), 'UTC') AS day, kind,
                        count() AS operations, sum(amount) AS total
                 FROM default.movements FINAL GROUP BY day, kind ORDER BY day DESC, kind FORMAT JSON
-                """)).get("data");
+                """))
+                .get("data");
     }
 
     private String query(String sql) {
-        return clickhouse.post().uri("/").contentType(MediaType.TEXT_PLAIN)
-                .body(sql).retrieve().body(String.class);
+        return clickhouse
+                .post()
+                .uri("/")
+                .contentType(MediaType.TEXT_PLAIN)
+                .body(sql)
+                .retrieve()
+                .body(String.class);
     }
 }

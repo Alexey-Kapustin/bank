@@ -36,18 +36,21 @@ class LoginTest {
             try (exchange) {
                 String form = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
                 assertEquals("POST", exchange.getRequestMethod());
-                assertTrue(exchange.getRequestHeaders().getFirst("Content-Type")
+                assertTrue(exchange.getRequestHeaders()
+                        .getFirst("Content-Type")
                         .startsWith("application/x-www-form-urlencoded"));
                 assertNull(exchange.getRequestHeaders().getFirst("Authorization"));
-                boolean valid = Set.of(form.split("&")).equals(Set.of(
-                        "grant_type=authorization_code", "client_id=river-cli", "code=valid",
-                        "code_verifier=" + VERIFIER, "redirect_uri=http%3A%2F%2Flocalhost%3A8080%2F"));
-                String body = valid
-                        ? """
+                boolean valid = Set.of(form.split("&"))
+                        .equals(Set.of(
+                                "grant_type=authorization_code",
+                                "client_id=river-cli",
+                                "code=valid",
+                                "code_verifier=" + VERIFIER,
+                                "redirect_uri=http%3A%2F%2Flocalhost%3A8080%2F"));
+                String body = valid ? """
                           {"access_token":"access","expires_in":300,"refresh_token":"refresh",
                            "refresh_expires_in":1800,"token_type":"Bearer","id_token":"identity","scope":"openid"}
-                          """
-                        : """
+                          """ : """
                           {"error":"invalid_grant","error_description":"Internal Keycloak detail"}
                           """;
                 byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
@@ -57,7 +60,9 @@ class LoginTest {
             }
         });
         keycloak.start();
-        properties.add("keycloak.url", () -> "http://127.0.0.1:" + keycloak.getAddress().getPort());
+        properties.add(
+                "keycloak.url",
+                () -> "http://127.0.0.1:" + keycloak.getAddress().getPort());
     }
 
     @AfterAll

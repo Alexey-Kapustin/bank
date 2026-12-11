@@ -8,7 +8,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface WelcomeGrantRepository extends JpaRepository<WelcomeGrant, String> {
     @Modifying
-    @Query(value = "INSERT INTO welcome_grants(customer_id) VALUES (:customerId) ON CONFLICT DO NOTHING",
+    @Query(
+            value = "INSERT INTO welcome_grants(customer_id) VALUES (:customerId) ON CONFLICT DO NOTHING",
             nativeQuery = true)
     int insertIfAbsent(@Param("customerId") String customerId);
 }

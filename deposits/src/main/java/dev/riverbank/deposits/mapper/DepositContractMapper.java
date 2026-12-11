@@ -1,7 +1,7 @@
 package dev.riverbank.deposits.mapper;
 
-import dev.riverbank.deposits.entity.DepositContract;
 import dev.riverbank.deposits.dto.DepositContractResponse;
+import dev.riverbank.deposits.entity.DepositContract;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 

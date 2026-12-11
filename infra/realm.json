@@ -16,6 +16,9 @@
   "roles": {
     "realm": [
       {
+        "name": "customer"
+      },
+      {
         "name": "analyst"
       },
       {
@@ -23,6 +26,14 @@
       }
     ]
   },
+  "groups": [
+    {
+      "name": "customers",
+      "realmRoles": [
+        "customer"
+      ]
+    }
+  ],
   "clients": [
     {
       "clientId": "river-cli",
@@ -61,6 +72,9 @@
   "users": [
     {
       "username": "anna",
+      "groups": [
+        "/customers"
+      ],
       "firstName": "Анна",
       "lastName": "Демо",
       "email": "anna@example.test",
@@ -76,6 +90,9 @@
     },
     {
       "username": "boris",
+      "groups": [
+        "/customers"
+      ],
       "firstName": "Борис",
       "lastName": "Демо",
       "email": "boris@example.test",

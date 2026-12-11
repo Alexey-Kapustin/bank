@@ -1,10 +1,10 @@
 package dev.riverbank.loans.entity;
 
-import java.math.BigDecimal;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Objects;
@@ -50,8 +50,14 @@ public class LoanContract {
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 
-    public LoanContract(UUID id, String customerId, UUID accountId, BigDecimal principal, BigDecimal interest,
-                        LocalDate dueOn, String status) {
+    public LoanContract(
+            UUID id,
+            String customerId,
+            UUID accountId,
+            BigDecimal principal,
+            BigDecimal interest,
+            LocalDate dueOn,
+            String status) {
         this.id = id;
         this.customerId = customerId;
         this.accountId = accountId;
@@ -66,9 +72,11 @@ public class LoanContract {
         if (this == other) return true;
         if (other == null) return false;
         Class<?> otherClass = other instanceof HibernateProxy proxy
-                ? proxy.getHibernateLazyInitializer().getPersistentClass() : other.getClass();
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : other.getClass();
         Class<?> thisClass = this instanceof HibernateProxy proxy
-                ? proxy.getHibernateLazyInitializer().getPersistentClass() : getClass();
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : getClass();
         if (thisClass != otherClass) return false;
         return id != null && Objects.equals(id, ((LoanContract) other).getId());
     }

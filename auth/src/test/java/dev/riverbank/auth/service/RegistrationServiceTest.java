@@ -43,26 +43,30 @@ class RegistrationServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new RegistrationService(keycloak,
-                new KeycloakProperties("http://keycloak", REALM, "river-auth", "secret"));
+        service = new RegistrationService(
+                keycloak, new KeycloakProperties("http://keycloak", REALM, "river-auth", "secret"));
     }
 
     @Test
     void registrationUsesOnlyCreateWhenKeycloakReturnsId() {
-        when(keycloak.createUser(eq(REALM), any())).thenReturn(ResponseEntity
-                .created(URI.create("http://keycloak/admin/realms/river/users/user-7")).build());
+        when(keycloak.createUser(eq(REALM), any()))
+                .thenReturn(ResponseEntity.created(URI.create("http://keycloak/admin/realms/river/users/user-7"))
+                        .build());
 
         var response = service.register(REQUEST);
 
         assertEquals("user-7", response.id());
         assertEquals("ivan", response.username());
-        verify(keycloak).createUser(eq(REALM), argThat(user ->
-                user.username().equals("ivan")
-                        && user.email().equals("ivan@example.test")
-                        && user.enabled()
-                        && user.emailVerified()
-                        && user.credentials().size() == 1
-                        && user.credentials().getFirst().value().equals("Password-123")));
+        verify(keycloak)
+                .createUser(
+                        eq(REALM),
+                        argThat(user -> user.username().equals("ivan")
+                                && user.email().equals("ivan@example.test")
+                                && user.enabled()
+                                && user.emailVerified()
+                                && user.groups().equals(List.of("/customers"))
+                                && user.credentials().size() == 1
+                                && user.credentials().getFirst().value().equals("Password-123")));
         verifyNoMoreInteractions(keycloak);
     }
 
@@ -76,8 +80,8 @@ class RegistrationServiceTest {
         }
         when(keycloak.createUser(eq(REALM), any())).thenReturn(response.build());
         when(keycloak.users(REALM, "ivan", null, null, true, 0, 1, true))
-                .thenReturn(List.of(new KeycloakUser("user-7", "ivan", "ivan@example.test",
-                        "Иван", "Иванов", true, true)));
+                .thenReturn(
+                        List.of(new KeycloakUser("user-7", "ivan", "ivan@example.test", "Иван", "Иванов", true, true)));
 
         assertEquals("user-7", service.register(REQUEST).id());
         verify(keycloak).createUser(eq(REALM), any());

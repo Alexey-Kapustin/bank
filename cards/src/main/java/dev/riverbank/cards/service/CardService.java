@@ -1,6 +1,5 @@
 package dev.riverbank.cards.service;
 
-import java.math.BigDecimal;
 import dev.riverbank.cards.client.AccountsClient;
 import dev.riverbank.cards.dto.CardResponse;
 import dev.riverbank.cards.dto.CardSettingsRequest;
@@ -15,6 +14,7 @@ import dev.riverbank.common.event.Movement;
 import dev.riverbank.common.rules.Rules;
 import dev.riverbank.platform.Outbox;
 import dev.riverbank.platform.RequestKeys;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -42,8 +42,8 @@ public class CardService {
     public UUID issue(String owner, String bearer, UUID key, IssueCardRequest body) {
         return keys.once(owner, key, body.toString(), id -> {
             var owned = accountsClient.list(bearer);
-            Rules.require(owned != null && owned.stream().anyMatch(a -> a.id().equals(body.account())),
-                    "Счёт недоступен");
+            Rules.require(
+                    owned != null && owned.stream().anyMatch(a -> a.id().equals(body.account())), "Счёт недоступен");
             String digits = "%04d".formatted(Math.floorMod(id.hashCode(), 10000));
             cards.save(new Card(id, owner, body.account(), digits, BigDecimal.valueOf(5_000)));
         });
@@ -59,15 +59,18 @@ public class CardService {
 
     @Transactional
     public UUID purchase(String owner, UUID id, UUID key, PurchaseRequest body) {
-        return keys.once(owner, key, id + "/purchase/" + body.amount().setScale(2).toPlainString(), op -> {
-            Card card = cards.lockOwned(id, owner).orElse(null);
-            Rules.require(card != null, "Карта недоступна");
-            Rules.require(!card.isBlocked(), "Карта заблокирована");
-            Rules.require(body.amount().compareTo(card.getPurchaseLimit()) <= 0, "Превышен лимит покупки");
-            purchases.save(new Purchase(op, id, body.amount(), "PROCESSING"));
-            outbox.append(Movement.COMMANDS, Movement.request(op, id, "PURCHASE", owner,
-                    card.getAccountId(), Movement.TREASURY, body.amount()));
-        });
+        return keys.once(
+                owner, key, id + "/purchase/" + body.amount().setScale(2).toPlainString(), op -> {
+                    Card card = cards.lockOwned(id, owner).orElse(null);
+                    Rules.require(card != null, "Карта недоступна");
+                    Rules.require(!card.isBlocked(), "Карта заблокирована");
+                    Rules.require(body.amount().compareTo(card.getPurchaseLimit()) <= 0, "Превышен лимит покупки");
+                    purchases.save(new Purchase(op, id, body.amount(), "PROCESSING"));
+                    outbox.append(
+                            Movement.COMMANDS,
+                            Movement.request(
+                                    op, id, "PURCHASE", owner, card.getAccountId(), Movement.TREASURY, body.amount()));
+                });
     }
 
     @Transactional
